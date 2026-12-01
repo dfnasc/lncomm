@@ -70,6 +70,11 @@ projeto com `-DLNCOMM_ISCC=C:/caminho/ISCC.exe`.
 - **Requisitos:** Windows 10 1809 ou mais recente, de 64 bits. Por padrão, a
   instalação é para todos os usuários e pede acesso de administrador, mas é
   possível instalar só para o usuário atual.
+- **Início automático:** marque **Iniciar o lncomm ao entrar no Windows** para
+  abrir o cliente ao iniciar a sessão. A opção vem desmarcada e vale para todos os
+  usuários ou só para o atual, conforme a instalação. Nas atualizações, o
+  instalador lembra a escolha; para desativar, desmarque a opção. A desinstalação
+  também remove o início automático.
 - **Atualização:** execute o novo instalador. Se o cliente estiver aberto, mesmo
   na bandeja, o instalador pede que ele seja encerrado pelo menu **Sair**.
   Versões do cliente anteriores à criação do instalador não são detectadas.
