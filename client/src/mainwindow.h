@@ -2,6 +2,7 @@
 
 #include "keyboardstate.h"
 #include "radioclient.h"
+#include "transmissionbanner.h"
 
 #include <QSystemTrayIcon>
 #include <QTimer>
@@ -61,6 +62,7 @@ private:
     void changeHotkey(HotkeyEdit* edit, const HotkeyCombo& combo);
     void updateStatus();
     void updateParticipants();
+    void updateBanner();
 
     QLabel* statusLabel_;
     QLabel* messageLabel_;
@@ -76,6 +78,7 @@ private:
     HotkeyEdit* pushToTalkEdit_;
     HotkeyEdit* nextChannelEdit_;
     QSystemTrayIcon* tray_;
+    TransmissionBanner banner_;
 
     RadioClient::State state_ = RadioClient::State::Offline;
     QString message_;

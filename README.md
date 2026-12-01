@@ -285,6 +285,11 @@ haveria como reabri-la.
 
 Detalhes de funcionamento:
 
+- Ao receber uma transmissão, uma tarja no topo do monitor principal mostra o
+  canal e quem está falando. Ela fica acima das outras janelas, mesmo com o lncomm
+  na bandeja, mas não recebe o foco nem cliques, que passam para a janela de
+  baixo. Durante a sua própria transmissão, ela não aparece. Programas em tela
+  cheia exclusiva, como alguns jogos, podem encobri-la.
 - O microfone só é aberto enquanto o atalho está pressionado, e o áudio recebido
   fica mudo nesse período. Abrir o dispositivo pode levar alguns instantes.
 - Cada transmissão tem um toque de sino ("tumm"), no estilo dos avisos de avião,

@@ -96,6 +96,7 @@ bool conflicts(const HotkeyCombo& combo, const HotkeyCombo& other)
 
 MainWindow::MainWindow(QWidget* parent)
     : QWidget(parent)
+    , banner_(kReceivingColor)
 {
     setWindowTitle(QStringLiteral("lncomm"));
 
@@ -270,6 +271,7 @@ void MainWindow::quit()
     // closeEvent() recusar; por isso a marca vem primeiro.
     quitting_ = true;
     tray_->hide();
+    banner_.hide();
     QApplication::quit();
 }
 
@@ -352,9 +354,13 @@ void MainWindow::onChannelIndexChanged(int index)
 {
     if (index < 0)
         return;
+    // Quem falava no canal anterior não pode aparecer como se falasse no novo. O
+    // Engine também limpa a lista, mas o aviso dele chega um pouco depois.
+    speakers_.clear();
     Settings::setLastChannel(channelCombo_->itemText(index));
     emit channelSelected(quint16(channelCombo_->itemData(index).toUInt()));
     updateStatus();
+    updateParticipants();
 }
 
 void MainWindow::selectNextChannel()
@@ -390,6 +396,7 @@ void MainWindow::onParticipantsChanged(const QList<Participant>& participants)
                   return QString::localeAwareCompare(a.name, b.name) < 0;
               });
     updateParticipants();
+    updateBanner();
 }
 
 void MainWindow::onSpeakersChanged(const QSet<quint16>& speakers)
@@ -449,6 +456,26 @@ void MainWindow::updateStatus()
     if (channelCombo_->count() > 0)
         toolTip += QLatin1Char('\n') + channelCombo_->currentText();
     tray_->setToolTip(toolTip);
+    updateBanner();
+}
+
+void MainWindow::updateBanner()
+{
+    // Durante a própria transmissão, o áudio recebido fica mudo.
+    if (quitting_ || state_ != RadioClient::State::Online || transmitting_ || speakers_.isEmpty()
+        || channelCombo_->count() == 0) {
+        banner_.hide();
+        return;
+    }
+
+    QStringList names;
+    for (const Participant& participant : participants_) {
+        if (speakers_.contains(participant.id))
+            names.append(participant.name);
+    }
+    if (names.isEmpty())
+        names.append(tr("Participante")); // a lista do canal ainda não chegou
+    banner_.showTransmission(channelCombo_->currentText(), names);
 }
 
 void MainWindow::updateParticipants()
