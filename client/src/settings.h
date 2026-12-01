@@ -49,6 +49,8 @@ void setInputVolume(int percent);
 
 HotkeyCombo pushToTalk(const HotkeyCombo& fallback);
 void setPushToTalk(const HotkeyCombo& combo);
+HotkeyCombo previousChannel(const HotkeyCombo& fallback);
+void setPreviousChannel(const HotkeyCombo& combo);
 HotkeyCombo nextChannel(const HotkeyCombo& fallback);
 void setNextChannel(const HotkeyCombo& combo);
 

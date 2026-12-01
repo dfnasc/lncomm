@@ -1,5 +1,6 @@
 #pragma once
 
+#include "channelpicker.h"
 #include "keyboardstate.h"
 #include "radioclient.h"
 #include "transmissionbanner.h"
@@ -35,7 +36,8 @@ public slots:
     void onSpeakersChanged(const QSet<quint16>& speakers);
     void onTransmittingChanged(bool transmitting);
     void onAudioError(const QString& message);
-    void selectNextChannel();
+    // Avança ou volta na lista de canais, de forma circular.
+    void stepChannel(int step);
     // Pede o beep de volume, sem deixar que um interrompa o outro.
     void requestVolumePreview();
 
@@ -47,11 +49,14 @@ signals:
     void inputVolumeChanged(int percent);
     void volumeChanged(int percent);
     void volumePreviewRequested();
-    void hotkeysChanged(const HotkeyCombo& pushToTalk, const HotkeyCombo& nextChannel);
+    void hotkeysChanged(const HotkeySet& hotkeys);
     void hotkeysEnabledChanged(bool enabled);
 
 protected:
     void closeEvent(QCloseEvent* event) override;
+    void changeEvent(QEvent* event) override;
+    void showEvent(QShowEvent* event) override;
+    void hideEvent(QHideEvent* event) override;
 
 private:
     void createLayout(bool hotkeysAvailable);
@@ -59,7 +64,11 @@ private:
     void openSettings();
     void quit();
     void onChannelIndexChanged(int index);
+    void loadHotkeys(const HotkeySet& defaults);
+    HotkeySet hotkeys() const;
     void changeHotkey(HotkeyEdit* edit, const HotkeyCombo& combo);
+    bool isInBackground() const; // minimizada ou na bandeja
+    void onBackgroundChanged();
     void updateStatus();
     void updateParticipants();
     void updateBanner();
@@ -76,9 +85,11 @@ private:
     QSlider* inputVolumeSlider_;
     QLabel* inputVolumeLabel_;
     HotkeyEdit* pushToTalkEdit_;
+    HotkeyEdit* previousChannelEdit_;
     HotkeyEdit* nextChannelEdit_;
     QSystemTrayIcon* tray_;
     TransmissionBanner banner_;
+    ChannelPicker channelPicker_;
 
     RadioClient::State state_ = RadioClient::State::Offline;
     QString message_;

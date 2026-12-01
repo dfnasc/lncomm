@@ -85,6 +85,10 @@ public:
             case XK_Super_L:
             case XK_Super_R:
                 return QStringLiteral("Super");
+            case XK_Up:
+                return QStringLiteral("Seta para cima");
+            case XK_Down:
+                return QStringLiteral("Seta para baixo");
             default:
                 break;
             }
@@ -97,8 +101,10 @@ public:
         return QStringLiteral("Tecla %1").arg(key);
     }
 
-    HotkeyCombo defaultPushToTalk() const override { return comboWith(XK_F9); }
-    HotkeyCombo defaultNextChannel() const override { return comboWith(XK_F10); }
+    HotkeySet defaultHotkeys() const override
+    {
+        return {comboWith(XK_F9), comboWith(XK_Up), comboWith(XK_Down)};
+    }
 
 private:
     void mergeKeys(KeySym left, KeySym right)

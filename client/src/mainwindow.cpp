@@ -96,7 +96,7 @@ bool conflicts(const HotkeyCombo& combo, const HotkeyCombo& other)
 
 MainWindow::MainWindow(QWidget* parent)
     : QWidget(parent)
-    , banner_(kReceivingColor)
+    , channelPicker_(kReceivingColor)
 {
     setWindowTitle(QStringLiteral("lncomm"));
 
@@ -108,8 +108,7 @@ MainWindow::MainWindow(QWidget* parent)
     volumeLabel_->setText(tr("%1%").arg(volumeSlider_->value()));
     inputVolumeSlider_->setValue(Settings::inputVolume());
     inputVolumeLabel_->setText(tr("%1%").arg(inputVolumeSlider_->value()));
-    pushToTalkEdit_->setCombo(Settings::pushToTalk(keyboard->defaultPushToTalk()));
-    nextChannelEdit_->setCombo(Settings::nextChannel(keyboard->defaultNextChannel()));
+    loadHotkeys(keyboard->defaultHotkeys());
 
     connect(volumeSlider_, &QSlider::valueChanged, this, [this](int value) {
         volumeLabel_->setText(tr("%1%").arg(value));
@@ -130,7 +129,7 @@ MainWindow::MainWindow(QWidget* parent)
     });
     connect(channelCombo_, &QComboBox::currentIndexChanged, this,
             &MainWindow::onChannelIndexChanged);
-    for (HotkeyEdit* edit : {pushToTalkEdit_, nextChannelEdit_}) {
+    for (HotkeyEdit* edit : {pushToTalkEdit_, previousChannelEdit_, nextChannelEdit_}) {
         connect(edit, &HotkeyEdit::recordingChanged, this,
                 [this](bool recording) { emit hotkeysEnabledChanged(!recording); });
         connect(edit, &HotkeyEdit::comboRecorded, this,
@@ -157,6 +156,7 @@ void MainWindow::createLayout(bool hotkeysAvailable)
     channelCombo_->setEnabled(false);
 
     pushToTalkEdit_ = new HotkeyEdit;
+    previousChannelEdit_ = new HotkeyEdit;
     nextChannelEdit_ = new HotkeyEdit;
 
     auto* form = new QFormLayout;
@@ -165,6 +165,7 @@ void MainWindow::createLayout(bool hotkeysAvailable)
     form->addRow(tr("Volume de entrada:"),
                  createVolumeControl(inputVolumeSlider_, inputVolumeLabel_));
     form->addRow(tr("Transmitir (manter pressionado):"), pushToTalkEdit_);
+    form->addRow(tr("Canal anterior:"), previousChannelEdit_);
     form->addRow(tr("Próximo canal:"), nextChannelEdit_);
 
     participantsList_ = new QListWidget;
@@ -216,7 +217,7 @@ void MainWindow::applySavedSettings()
     emit voiceSampleRateChanged(audio.voiceSampleRate);
     emit inputVolumeChanged(inputVolumeSlider_->value());
     emit volumeChanged(volumeSlider_->value());
-    emit hotkeysChanged(pushToTalkEdit_->combo(), nextChannelEdit_->combo());
+    emit hotkeysChanged(hotkeys());
 
     const ServerSettings server = Settings::server();
     emit connectRequested(server.host, server.port, server.accessKey);
@@ -265,6 +266,37 @@ void MainWindow::closeEvent(QCloseEvent* event)
     }
 }
 
+void MainWindow::changeEvent(QEvent* event)
+{
+    QWidget::changeEvent(event);
+    if (event->type() == QEvent::WindowStateChange)
+        onBackgroundChanged();
+}
+
+void MainWindow::showEvent(QShowEvent* event)
+{
+    QWidget::showEvent(event);
+    onBackgroundChanged();
+}
+
+void MainWindow::hideEvent(QHideEvent* event)
+{
+    QWidget::hideEvent(event);
+    onBackgroundChanged();
+}
+
+bool MainWindow::isInBackground() const
+{
+    return !isVisible() || isMinimized();
+}
+
+void MainWindow::onBackgroundChanged()
+{
+    if (!isInBackground())
+        channelPicker_.hide();
+    updateBanner();
+}
+
 void MainWindow::quit()
 {
     // QApplication::quit() fecha as janelas antes de sair e é cancelado se
@@ -272,6 +304,7 @@ void MainWindow::quit()
     quitting_ = true;
     tray_->hide();
     banner_.hide();
+    channelPicker_.hide();
     QApplication::quit();
 }
 
@@ -296,29 +329,52 @@ void MainWindow::openSettings()
     }
 }
 
+void MainWindow::loadHotkeys(const HotkeySet& defaults)
+{
+    // Um padrão novo pode conflitar com um atalho que o usuário já tinha
+    // escolhido. Nesse caso, ele fica sem definição, para não ser acionado junto.
+    const HotkeyCombo pushToTalk = Settings::pushToTalk(defaults.pushToTalk);
+    HotkeyCombo next = Settings::nextChannel(defaults.nextChannel);
+    if (conflicts(next, pushToTalk))
+        next.clear();
+    HotkeyCombo previous = Settings::previousChannel(defaults.previousChannel);
+    if (conflicts(previous, pushToTalk) || conflicts(previous, next))
+        previous.clear();
+
+    pushToTalkEdit_->setCombo(pushToTalk);
+    previousChannelEdit_->setCombo(previous);
+    nextChannelEdit_->setCombo(next);
+}
+
+HotkeySet MainWindow::hotkeys() const
+{
+    return {pushToTalkEdit_->combo(), previousChannelEdit_->combo(), nextChannelEdit_->combo()};
+}
+
 void MainWindow::changeHotkey(HotkeyEdit* edit, const HotkeyCombo& combo)
 {
-    const bool isPushToTalk = edit == pushToTalkEdit_;
-    const HotkeyEdit* other = isPushToTalk ? nextChannelEdit_ : pushToTalkEdit_;
-
     if (combo.size() < kMinHotkeyKeys) {
         QMessageBox::warning(this, tr("Atalho inválido"),
                              tr("Use uma combinação de pelo menos duas teclas."));
         return;
     }
-    if (conflicts(combo, other->combo())) {
-        QMessageBox::warning(this, tr("Atalho em conflito"),
-                             tr("Uma combinação não pode conter a outra, pois os dois atalhos "
-                                "seriam acionados juntos."));
-        return;
+    for (const HotkeyEdit* other : {pushToTalkEdit_, previousChannelEdit_, nextChannelEdit_}) {
+        if (other != edit && conflicts(combo, other->combo())) {
+            QMessageBox::warning(this, tr("Atalho em conflito"),
+                                 tr("Uma combinação não pode conter a outra, pois os dois "
+                                    "atalhos seriam acionados juntos."));
+            return;
+        }
     }
 
     edit->setCombo(combo);
-    if (isPushToTalk)
+    if (edit == pushToTalkEdit_)
         Settings::setPushToTalk(combo);
+    else if (edit == previousChannelEdit_)
+        Settings::setPreviousChannel(combo);
     else
         Settings::setNextChannel(combo);
-    emit hotkeysChanged(pushToTalkEdit_->combo(), nextChannelEdit_->combo());
+    emit hotkeysChanged(hotkeys());
 }
 
 // ---------------------------------------------------------------------------
@@ -326,6 +382,8 @@ void MainWindow::changeHotkey(HotkeyEdit* edit, const HotkeyCombo& combo)
 
 void MainWindow::onChannelsChanged(const QList<ChannelInfo>& channels)
 {
+    channelPicker_.hide(); // a lista exibida pode ter mudado
+
     // Mantém o canal atual; ao conectar, retoma o último usado.
     const QString preferred =
         channelCombo_->count() > 0 ? channelCombo_->currentText() : Settings::lastChannel();
@@ -363,15 +421,20 @@ void MainWindow::onChannelIndexChanged(int index)
     updateParticipants();
 }
 
-void MainWindow::selectNextChannel()
+void MainWindow::stepChannel(int step)
 {
     const int count = channelCombo_->count();
-    if (count < 2)
+    if (count == 0)
         return;
-    channelCombo_->setCurrentIndex((channelCombo_->currentIndex() + 1) % count);
+    channelCombo_->setCurrentIndex((channelCombo_->currentIndex() + step + count) % count);
 
-    // Confirma a troca para quem está usando outro programa.
-    if (!isActiveWindow()) {
+    // Mostra a troca para quem está usando outro programa.
+    if (isInBackground()) {
+        QStringList channels;
+        for (int i = 0; i < count; ++i)
+            channels.append(channelCombo_->itemText(i));
+        channelPicker_.showChannels(channels, channelCombo_->currentIndex());
+    } else if (count > 1 && !isActiveWindow()) {
         tray_->showMessage(tr("Canal selecionado"), channelCombo_->currentText(),
                            QSystemTrayIcon::Information, 1500);
     }
@@ -461,9 +524,18 @@ void MainWindow::updateStatus()
 
 void MainWindow::updateBanner()
 {
-    // Durante a própria transmissão, o áudio recebido fica mudo.
-    if (quitting_ || state_ != RadioClient::State::Online || transmitting_ || speakers_.isEmpty()
-        || channelCombo_->count() == 0) {
+    if (quitting_ || state_ != RadioClient::State::Online || channelCombo_->count() == 0) {
+        banner_.hide();
+        return;
+    }
+    // Durante a própria transmissão, o áudio recebido fica mudo. Com o painel à
+    // vista, ele já mostra que o usuário está transmitindo.
+    if (transmitting_ && isInBackground()) {
+        banner_.showMessage(kTransmittingColor, channelCombo_->currentText(),
+                            tr("Você está transmitindo"));
+        return;
+    }
+    if (transmitting_ || speakers_.isEmpty()) {
         banner_.hide();
         return;
     }
@@ -475,7 +547,8 @@ void MainWindow::updateBanner()
     }
     if (names.isEmpty())
         names.append(tr("Participante")); // a lista do canal ainda não chegou
-    banner_.showTransmission(channelCombo_->currentText(), names);
+    banner_.showMessage(kReceivingColor, channelCombo_->currentText(),
+                        names.join(QStringLiteral(", ")));
 }
 
 void MainWindow::updateParticipants()

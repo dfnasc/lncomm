@@ -24,14 +24,13 @@ void GlobalHotkeys::start()
 void GlobalHotkeys::stop()
 {
     timer_.stop();
-    update(false, false);
+    update(false, false, false);
 }
 
-void GlobalHotkeys::setCombos(const HotkeyCombo& pushToTalk, const HotkeyCombo& nextChannel)
+void GlobalHotkeys::setHotkeys(const HotkeySet& hotkeys)
 {
-    update(false, false);
-    pushToTalk_ = pushToTalk;
-    nextChannel_ = nextChannel;
+    update(false, false, false);
+    hotkeys_ = hotkeys;
     // As teclas recém-gravadas podem ainda estar pressionadas.
     waitForRelease_ = true;
 }
@@ -42,7 +41,7 @@ void GlobalHotkeys::setEnabled(bool enabled)
     if (enabled)
         waitForRelease_ = true;
     else
-        update(false, false);
+        update(false, false, false);
 }
 
 void GlobalHotkeys::poll()
@@ -51,25 +50,31 @@ void GlobalHotkeys::poll()
         return;
 
     keyboard_->refresh();
-    const bool pushToTalk = isComboDown(pushToTalk_);
-    const bool nextChannel = isComboDown(nextChannel_);
+    const bool pushToTalk = isComboDown(hotkeys_.pushToTalk);
+    const bool previousChannel = isComboDown(hotkeys_.previousChannel);
+    const bool nextChannel = isComboDown(hotkeys_.nextChannel);
     if (waitForRelease_) {
-        waitForRelease_ = pushToTalk || nextChannel;
+        waitForRelease_ = pushToTalk || previousChannel || nextChannel;
         return;
     }
-    update(pushToTalk, nextChannel);
+    update(pushToTalk, previousChannel, nextChannel);
 }
 
-void GlobalHotkeys::update(bool pushToTalk, bool nextChannel)
+void GlobalHotkeys::update(bool pushToTalk, bool previousChannel, bool nextChannel)
 {
     if (pushToTalk != pushToTalkDown_) {
         pushToTalkDown_ = pushToTalk;
         emit pushToTalkChanged(pushToTalk);
     }
+    if (previousChannel != previousChannelDown_) {
+        previousChannelDown_ = previousChannel;
+        if (previousChannel)
+            emit channelStepPressed(-1);
+    }
     if (nextChannel != nextChannelDown_) {
         nextChannelDown_ = nextChannel;
         if (nextChannel)
-            emit nextChannelPressed();
+            emit channelStepPressed(1);
     }
 }
 

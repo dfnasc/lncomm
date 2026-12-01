@@ -20,6 +20,7 @@ const QString kInputDevice = QStringLiteral("audio/input");
 const QString kOutputDevice = QStringLiteral("audio/output");
 const QString kVoiceSampleRate = QStringLiteral("audio/voiceSampleRate");
 const QString kPushToTalk = QStringLiteral("hotkeys/pushToTalk");
+const QString kPreviousChannel = QStringLiteral("hotkeys/previousChannel");
 const QString kNextChannel = QStringLiteral("hotkeys/nextChannel");
 
 AudioDeviceChoice loadDevice(const QString& name)
@@ -136,6 +137,16 @@ HotkeyCombo pushToTalk(const HotkeyCombo& fallback)
 void setPushToTalk(const HotkeyCombo& combo)
 {
     saveCombo(kPushToTalk, combo);
+}
+
+HotkeyCombo previousChannel(const HotkeyCombo& fallback)
+{
+    return loadCombo(kPreviousChannel, fallback);
+}
+
+void setPreviousChannel(const HotkeyCombo& combo)
+{
+    saveCombo(kPreviousChannel, combo);
 }
 
 HotkeyCombo nextChannel(const HotkeyCombo& fallback)

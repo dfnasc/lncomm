@@ -9,6 +9,13 @@
 // X11), normalizados e em ordem crescente.
 using HotkeyCombo = QList<quint32>;
 
+// Uma combinação vazia indica um atalho não definido.
+struct HotkeySet {
+    HotkeyCombo pushToTalk;
+    HotkeyCombo previousChannel;
+    HotkeyCombo nextChannel;
+};
+
 // Lê o estado físico do teclado, mesmo quando outro programa tem o foco.
 //
 // O estado é consultado periodicamente, sem interceptar o que é digitado: só
@@ -29,6 +36,5 @@ public:
     virtual HotkeyCombo pressedKeys() const = 0;
     virtual QString keyName(quint32 key) const = 0;
 
-    virtual HotkeyCombo defaultPushToTalk() const = 0;
-    virtual HotkeyCombo defaultNextChannel() const = 0;
+    virtual HotkeySet defaultHotkeys() const = 0;
 };

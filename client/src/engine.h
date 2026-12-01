@@ -28,7 +28,7 @@ public slots:
     void setInputVolume(int percent);
     void setVolume(int percent);
     void previewVolume();
-    void setHotkeys(const HotkeyCombo& pushToTalk, const HotkeyCombo& nextChannel);
+    void setHotkeys(const HotkeySet& hotkeys);
     void setHotkeysEnabled(bool enabled);
     void onOutputDevicesChanged();
 
@@ -38,7 +38,7 @@ signals:
     void participantsChanged(const QList<Participant>& participants);
     void speakersChanged(const QSet<quint16>& speakers);
     void transmittingChanged(bool transmitting);
-    void nextChannelRequested();
+    void channelStepRequested(int step); // -1 = canal anterior, 1 = próximo
     void audioError(const QString& message);
 
 private:

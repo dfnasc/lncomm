@@ -273,7 +273,8 @@ channels = Geral, Operações
    O de entrada controla o volume da sua voz para os outros.
 3. Mantenha o atalho de transmissão pressionado (padrão: `Ctrl + Shift + F9`),
    fale **depois do som de início** e solte para voltar à escuta.
-4. Use o outro atalho para avançar pelos canais (padrão: `Ctrl + Shift + F10`).
+4. Troque de canal com `Ctrl + Shift + Seta para cima` (canal anterior) e
+   `Ctrl + Shift + Seta para baixo` (próximo canal), que também podem ser alterados.
 
 Para trocar um atalho, clique nele e pressione a nova combinação, de pelo menos
 duas teclas. `Esc` cancela.
@@ -288,8 +289,17 @@ Detalhes de funcionamento:
 - Ao receber uma transmissão, uma tarja no topo do monitor principal mostra o
   canal e quem está falando. Ela fica acima das outras janelas, mesmo com o lncomm
   na bandeja, mas não recebe o foco nem cliques, que passam para a janela de
-  baixo. Durante a sua própria transmissão, ela não aparece. Programas em tela
-  cheia exclusiva, como alguns jogos, podem encobri-la.
+  baixo. Programas em tela cheia exclusiva, como alguns jogos, podem encobri-la.
+- Durante a sua própria transmissão, a tarja fica vermelha e informa que você está
+  transmitindo, mas só com o painel minimizado ou na bandeja.
+- Ao trocar de canal pelos atalhos com o painel minimizado ou na bandeja, uma
+  janela quadrada no centro do monitor principal mostra a lista, com o canal atual
+  em destaque. Mantenha `Ctrl + Shift` e toque nas setas para navegar. Cada toque
+  troca de canal na hora, e a janela some 2 segundos após o último. Ela também
+  fica acima das outras janelas e não recebe o foco nem cliques.
+- Atalhos personalizados em versões anteriores são mantidos. Se um dos novos
+  atalhos padrão conflitar com eles, aparece como **Não definido** e pode ser
+  configurado no painel.
 - O microfone só é aberto enquanto o atalho está pressionado, e o áudio recebido
   fica mudo nesse período. Abrir o dispositivo pode levar alguns instantes.
 - Cada transmissão tem um toque de sino ("tumm"), no estilo dos avisos de avião,

@@ -19,6 +19,8 @@ endif()
 qt_add_executable(lncomm-client
     src/audioengine.cpp
     src/audioengine.h
+    src/channelpicker.cpp
+    src/channelpicker.h
     src/engine.cpp
     src/engine.h
     src/globalhotkeys.cpp
@@ -32,6 +34,8 @@ qt_add_executable(lncomm-client
     src/mainwindow.cpp
     src/mainwindow.h
     src/outputvolumemonitor.h
+    src/overlaywindow.cpp
+    src/overlaywindow.h
     src/radioclient.cpp
     src/radioclient.h
     src/resampler.cpp

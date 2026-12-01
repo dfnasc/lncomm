@@ -67,6 +67,10 @@ public:
             return QStringLiteral("Win");
         case VK_PAUSE:
             return QStringLiteral("Pause");
+        case VK_UP:
+            return QStringLiteral("Seta para cima");
+        case VK_DOWN:
+            return QStringLiteral("Seta para baixo");
         default:
             break;
         }
@@ -82,8 +86,12 @@ public:
         return QStringLiteral("Tecla %1").arg(key);
     }
 
-    HotkeyCombo defaultPushToTalk() const override { return {VK_SHIFT, VK_CONTROL, VK_F9}; }
-    HotkeyCombo defaultNextChannel() const override { return {VK_SHIFT, VK_CONTROL, VK_F10}; }
+    HotkeySet defaultHotkeys() const override
+    {
+        return {{VK_SHIFT, VK_CONTROL, VK_F9},
+                {VK_SHIFT, VK_CONTROL, VK_UP},
+                {VK_SHIFT, VK_CONTROL, VK_DOWN}};
+    }
 
 private:
     static bool isPhysicallyDown(int key) { return (GetAsyncKeyState(key) & 0x8000) != 0; }

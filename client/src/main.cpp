@@ -90,8 +90,7 @@ int main(int argc, char* argv[])
     QObject::connect(engine, &Engine::speakersChanged, &window, &MainWindow::onSpeakersChanged);
     QObject::connect(engine, &Engine::transmittingChanged, &window,
                      &MainWindow::onTransmittingChanged);
-    QObject::connect(engine, &Engine::nextChannelRequested, &window,
-                     &MainWindow::selectNextChannel);
+    QObject::connect(engine, &Engine::channelStepRequested, &window, &MainWindow::stepChannel);
     QObject::connect(engine, &Engine::audioError, &window, &MainWindow::onAudioError);
 
     // Criado na thread principal, que também inicializa o backend de áudio.

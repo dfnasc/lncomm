@@ -16,25 +16,25 @@ public:
 
     void start();
     void stop();
-    void setCombos(const HotkeyCombo& pushToTalk, const HotkeyCombo& nextChannel);
+    void setHotkeys(const HotkeySet& hotkeys);
     // Desativado enquanto o usuário grava uma nova combinação.
     void setEnabled(bool enabled);
 
 signals:
     void pushToTalkChanged(bool pressed);
-    void nextChannelPressed();
+    void channelStepPressed(int step); // -1 = canal anterior, 1 = próximo
 
 private:
     void poll();
-    void update(bool pushToTalk, bool nextChannel);
+    void update(bool pushToTalk, bool previousChannel, bool nextChannel);
     bool isComboDown(const HotkeyCombo& combo) const;
 
     std::unique_ptr<KeyboardState> keyboard_;
     QTimer timer_;
-    HotkeyCombo pushToTalk_;
-    HotkeyCombo nextChannel_;
+    HotkeySet hotkeys_;
     bool enabled_ = true;
     bool waitForRelease_ = false;
     bool pushToTalkDown_ = false;
+    bool previousChannelDown_ = false;
     bool nextChannelDown_ = false;
 };

@@ -20,7 +20,7 @@ Engine::Engine(QObject* parent)
     connect(audio_, &AudioEngine::captureFailed, this, &Engine::stopTransmission);
     connect(audio_, &AudioEngine::errorOccurred, this, &Engine::audioError);
 
-    connect(hotkeys_, &GlobalHotkeys::nextChannelPressed, this, &Engine::nextChannelRequested);
+    connect(hotkeys_, &GlobalHotkeys::channelStepPressed, this, &Engine::channelStepRequested);
     connect(hotkeys_, &GlobalHotkeys::pushToTalkChanged, this, [this](bool pressed) {
         if (pressed)
             startTransmission();
@@ -83,9 +83,9 @@ void Engine::previewVolume()
     audio_->previewVolume();
 }
 
-void Engine::setHotkeys(const HotkeyCombo& pushToTalk, const HotkeyCombo& nextChannel)
+void Engine::setHotkeys(const HotkeySet& hotkeys)
 {
-    hotkeys_->setCombos(pushToTalk, nextChannel);
+    hotkeys_->setHotkeys(hotkeys);
 }
 
 void Engine::setHotkeysEnabled(bool enabled)
