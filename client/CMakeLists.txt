@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(lncomm-client VERSION 0.2.0 LANGUAGES CXX)
+project(lncomm-client VERSION 0.3.0 LANGUAGES CXX)
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Tipo de build" FORCE)
