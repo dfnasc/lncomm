@@ -32,5 +32,6 @@ private:
     QLineEdit* accessKey_;
     QComboBox* input_;
     QComboBox* output_;
+    QComboBox* voiceSampleRate_;
     QPushButton* okButton_;
 };

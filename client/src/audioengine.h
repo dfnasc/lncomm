@@ -42,7 +42,8 @@ public:
     // Dispositivo realmente usado para o id, segundo a regra acima.
     static QAudioDevice findOutputDevice(const QByteArray& id);
 
-    void playFrame(quint16 speaker, quint32 sequence, bool last, const lncomm::PcmFrame& frame);
+    void playFrame(quint16 speaker, quint32 sequence, bool last, const lncomm::PcmFrame& frame,
+                   int sampleRate);
     void clearPlayback();
     // Toca o beep no volume atual, mesmo sem conexão. É ignorado durante a
     // captura, para que o microfone não o transmita.

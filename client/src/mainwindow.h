@@ -42,6 +42,7 @@ signals:
     void connectRequested(const QString& host, quint16 port, const QString& accessKey);
     void channelSelected(quint16 channel);
     void audioDevicesChanged(const QByteArray& inputId, const QByteArray& outputId);
+    void voiceSampleRateChanged(int sampleRate);
     void inputVolumeChanged(int percent);
     void volumeChanged(int percent);
     void volumePreviewRequested();

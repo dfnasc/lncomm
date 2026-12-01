@@ -212,6 +212,7 @@ void MainWindow::applySavedSettings()
     tray_->show();
     const AudioSettings audio = Settings::audio();
     emit audioDevicesChanged(audio.input.id, audio.output.id);
+    emit voiceSampleRateChanged(audio.voiceSampleRate);
     emit inputVolumeChanged(inputVolumeSlider_->value());
     emit volumeChanged(volumeSlider_->value());
     emit hotkeysChanged(pushToTalkEdit_->combo(), nextChannelEdit_->combo());
@@ -282,8 +283,9 @@ void MainWindow::openSettings()
     const AudioSettings audio = dialog.audio();
     Settings::setAudio(audio);
     emit audioDevicesChanged(audio.input.id, audio.output.id);
+    emit voiceSampleRateChanged(audio.voiceSampleRate);
 
-    // Trocar só os dispositivos de áudio não derruba a conexão. Sem conexão,
+    // Mudar só as opções de áudio não derruba a conexão. Sem conexão,
     // OK sempre tenta conectar de novo.
     const ServerSettings server = dialog.server();
     if (server != previous || state_ != RadioClient::State::Online) {

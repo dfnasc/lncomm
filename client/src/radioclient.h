@@ -1,5 +1,7 @@
 #pragma once
 
+#include "voiceresampler.h"
+
 #include "lncomm/adpcm.h"
 #include "lncomm/protocol.h"
 
@@ -45,6 +47,9 @@ public:
     void disconnectFromServer();
     void selectChannel(quint16 channel);
     bool canTransmit() const { return phase_ == Phase::Online && channel_ != 0; }
+    // Taxa de amostragem da voz enviada: 8000, 12000 ou 16000. Quanto menor, menos
+    // rede é usada. Vale a partir da próxima transmissão.
+    void setVoiceSampleRate(int sampleRate);
     void sendAudio(const lncomm::PcmFrame& frame, bool last);
 
 signals:
@@ -52,8 +57,9 @@ signals:
     void channelsChanged(const QList<ChannelInfo>& channels);
     void participantsChanged(const QList<Participant>& participants);
     void speakersChanged(const QSet<quint16>& speakers);
+    // Abaixo de 16 kHz, só o início de "frame" é usado.
     void audioReceived(quint16 speaker, quint32 sequence, bool last,
-                       const lncomm::PcmFrame& frame);
+                       const lncomm::PcmFrame& frame, int sampleRate);
 
 private:
     enum class Phase { Idle, Waiting, Resolving, Hello, Auth, Online };
@@ -116,4 +122,7 @@ private:
 
     lncomm::AdpcmEncoder encoder_;
     quint32 audioSequence_ = 0;
+    int voiceSampleRate_ = lncomm::kSampleRate; // escolhida
+    int sendingRate_ = 0;                       // da transmissão atual; 0 = nenhuma
+    std::optional<VoiceResampler> downsampler_;
 };

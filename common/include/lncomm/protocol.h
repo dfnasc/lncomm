@@ -49,7 +49,8 @@ inline constexpr int kKeepAliveIntervalMs = 1000;
 inline constexpr int kClientTimeoutMs = 5000;  // cliente desiste do servidor
 inline constexpr int kSessionTimeoutMs = 8000; // servidor descarta o cliente
 
-// Áudio: PCM mono de 16 bits a 16 kHz, quadros de 20 ms.
+// Áudio: PCM mono de 16 bits a 16 kHz, quadros de 20 ms. A voz pode ser
+// transmitida com uma taxa menor, indicada pelo codec.
 inline constexpr int kSampleRate = 16000;
 inline constexpr std::size_t kFrameSamples = 320;
 
@@ -73,7 +74,11 @@ enum class PacketType : std::uint8_t {
 enum class RejectReason : std::uint8_t { UnknownKey = 1 };
 enum class KickReason : std::uint8_t { Replaced = 1, Revoked = 2, Shutdown = 3 };
 
-inline constexpr std::uint8_t kCodecImaAdpcm = 1;
+// Codecs. O servidor repassa o áudio sem interpretá-lo, e os clientes ignoram os
+// que não conhecem. Só o primeiro é entendido por todas as versões.
+inline constexpr std::uint8_t kCodecImaAdpcm = 1;        // 16 kHz
+inline constexpr std::uint8_t kCodecAdaptiveAdpcm8k = 2; // 8 kHz
+inline constexpr std::uint8_t kCodecAdaptiveAdpcm12k = 3; // 12 kHz
 inline constexpr std::uint8_t kAudioFlagLast = 0x01; // último quadro da transmissão
 inline constexpr std::size_t kAudioHeaderSize = 6;   // seq u32 | flags u8 | codec u8
 inline constexpr std::size_t kMaxAudioData = 1024;

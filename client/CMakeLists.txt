@@ -42,6 +42,8 @@ qt_add_executable(lncomm-client
     src/settingsdialog.h
     src/sounds.cpp
     src/sounds.h
+    src/voiceresampler.cpp
+    src/voiceresampler.h
 )
 
 target_compile_definitions(lncomm-client PRIVATE

@@ -24,6 +24,7 @@ public slots:
     void connectToServer(const QString& host, quint16 port, const QString& accessKey);
     void selectChannel(quint16 channel);
     void setAudioDevices(const QByteArray& inputId, const QByteArray& outputId);
+    void setVoiceSampleRate(int sampleRate);
     void setInputVolume(int percent);
     void setVolume(int percent);
     void previewVolume();

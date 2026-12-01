@@ -6,6 +6,7 @@
 #include <QStringList>
 
 #include <algorithm>
+#include <iterator>
 
 namespace {
 
@@ -17,6 +18,7 @@ const QString kVolume = QStringLiteral("panel/volume");
 const QString kInputVolume = QStringLiteral("panel/inputVolume");
 const QString kInputDevice = QStringLiteral("audio/input");
 const QString kOutputDevice = QStringLiteral("audio/output");
+const QString kVoiceSampleRate = QStringLiteral("audio/voiceSampleRate");
 const QString kPushToTalk = QStringLiteral("hotkeys/pushToTalk");
 const QString kNextChannel = QStringLiteral("hotkeys/nextChannel");
 
@@ -81,13 +83,19 @@ void setServer(const ServerSettings& server)
 
 AudioSettings audio()
 {
-    return {loadDevice(kInputDevice), loadDevice(kOutputDevice)};
+    int sampleRate = QSettings().value(kVoiceSampleRate, kDefaultVoiceSampleRate).toInt();
+    if (std::find(std::begin(kVoiceSampleRates), std::end(kVoiceSampleRates), sampleRate)
+        == std::end(kVoiceSampleRates)) {
+        sampleRate = kDefaultVoiceSampleRate;
+    }
+    return {loadDevice(kInputDevice), loadDevice(kOutputDevice), sampleRate};
 }
 
 void setAudio(const AudioSettings& audio)
 {
     saveDevice(kInputDevice, audio.input);
     saveDevice(kOutputDevice, audio.output);
+    QSettings().setValue(kVoiceSampleRate, audio.voiceSampleRate);
 }
 
 QString lastChannel()

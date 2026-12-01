@@ -19,9 +19,14 @@ struct AudioDeviceChoice {
     QString name; // exibido quando o dispositivo está desconectado
 };
 
+// Taxas de amostragem da voz transmitida, em Hz.
+inline constexpr int kVoiceSampleRates[] = {8000, 12000, 16000};
+inline constexpr int kDefaultVoiceSampleRate = 8000;
+
 struct AudioSettings {
     AudioDeviceChoice input;
     AudioDeviceChoice output;
+    int voiceSampleRate = kDefaultVoiceSampleRate;
 };
 
 // Preferências gravadas no perfil do usuário do sistema (QSettings).

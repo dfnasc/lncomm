@@ -327,10 +327,10 @@ QAudioDevice AudioEngine::findOutputDevice(const QByteArray& id)
 }
 
 void AudioEngine::playFrame(quint16 speaker, quint32 sequence, bool last,
-                            const lncomm::PcmFrame& frame)
+                            const lncomm::PcmFrame& frame, int sampleRate)
 {
     if (!source_ && playbackActive_)
-        mixer_.push(speaker, sequence, last, frame);
+        mixer_.push(speaker, sequence, last, frame, sampleRate);
 }
 
 void AudioEngine::clearPlayback()

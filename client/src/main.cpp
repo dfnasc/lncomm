@@ -73,6 +73,8 @@ int main(int argc, char* argv[])
     QObject::connect(&window, &MainWindow::channelSelected, engine, &Engine::selectChannel);
     QObject::connect(&window, &MainWindow::audioDevicesChanged, engine,
                      &Engine::setAudioDevices);
+    QObject::connect(&window, &MainWindow::voiceSampleRateChanged, engine,
+                     &Engine::setVoiceSampleRate);
     QObject::connect(&window, &MainWindow::inputVolumeChanged, engine, &Engine::setInputVolume);
     QObject::connect(&window, &MainWindow::volumeChanged, engine, &Engine::setVolume);
     QObject::connect(&window, &MainWindow::volumePreviewRequested, engine,

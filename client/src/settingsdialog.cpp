@@ -64,6 +64,7 @@ SettingsDialog::SettingsDialog(const ServerSettings& server, const AudioSettings
     , accessKey_(new QLineEdit(server.accessKey))
     , input_(createDeviceCombo())
     , output_(createDeviceCombo())
+    , voiceSampleRate_(new QComboBox)
 {
     setWindowTitle(tr("Configurações"));
     setMinimumWidth(360);
@@ -76,6 +77,12 @@ SettingsDialog::SettingsDialog(const ServerSettings& server, const AudioSettings
 
     updateInputs(audio.input);
     updateOutputs(audio.output);
+    voiceSampleRate_->addItem(tr("8 kHz (padrão, menor uso de rede)"), 8000);
+    voiceSampleRate_->addItem(tr("12 kHz (intermediária)"), 12000);
+    voiceSampleRate_->addItem(tr("16 kHz (voz mais nítida)"), 16000);
+    voiceSampleRate_->setCurrentIndex(voiceSampleRate_->findData(audio.voiceSampleRate));
+    voiceSampleRate_->setToolTip(tr("Vale para a voz que você transmite. Se a sua conexão "
+                                    "estiver ruim, use uma taxa menor."));
     connect(&mediaDevices_, &QMediaDevices::audioInputsChanged, this,
             [this] { updateInputs(selectedDevice(input_)); });
     connect(&mediaDevices_, &QMediaDevices::audioOutputsChanged, this,
@@ -95,6 +102,7 @@ SettingsDialog::SettingsDialog(const ServerSettings& server, const AudioSettings
     layout->addRow(tr("Chave de acesso:"), accessKey_);
     layout->addRow(tr("Entrada de áudio (microfone):"), input_);
     layout->addRow(tr("Saída de áudio:"), output_);
+    layout->addRow(tr("Qualidade da sua voz:"), voiceSampleRate_);
     layout->addRow(buttons);
 
     validate();
@@ -107,7 +115,8 @@ ServerSettings SettingsDialog::server() const
 
 AudioSettings SettingsDialog::audio() const
 {
-    return {selectedDevice(input_), selectedDevice(output_)};
+    return {selectedDevice(input_), selectedDevice(output_),
+            voiceSampleRate_->currentData().toInt()};
 }
 
 void SettingsDialog::updateInputs(const AudioDeviceChoice& selected)
@@ -125,6 +134,6 @@ void SettingsDialog::validate()
     const ServerSettings current = server();
     const bool validKey =
         std::size_t(current.accessKey.toUtf8().size()) >= lncomm::kMinAccessKeyLength;
-    // Sem mudanças no servidor, permite salvar só os dispositivos de áudio.
+    // Sem mudanças no servidor, permite salvar só as opções de áudio.
     okButton_->setEnabled(current == initialServer_ || (!current.host.isEmpty() && validKey));
 }

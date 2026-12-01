@@ -264,7 +264,8 @@ channels = Geral, Operações
 ## Uso do cliente
 
 1. Em **Configurações…**, informe endereço, porta e chave de acesso. Se quiser,
-   escolha também os dispositivos de entrada (microfone) e de saída de áudio.
+   escolha também os dispositivos de entrada (microfone) e de saída de áudio e a
+   qualidade da sua voz.
 2. Escolha o canal, que será lembrado, e ajuste os volumes. O de saída controla o
    que você ouve: a cada ajuste, um beep toca no novo volume, mesmo sem conexão.
    No Windows, o beep também toca quando o volume do dispositivo de saída em uso
@@ -309,6 +310,18 @@ Detalhes de funcionamento:
   microfone no sistema. Em 100% (padrão), a voz é enviada como foi captada; valores menores a reduzem, e
   0% a silencia. Para aumentá-la além disso, use as configurações do sistema. A
   mudança vale na hora, inclusive durante uma transmissão.
+- A qualidade da voz define a taxa de amostragem do áudio que você transmite,
+  inclusive dos sons de início e de fim. Se a sua conexão estiver ruim, use uma
+  taxa menor, que deixa a voz mais abafada. A escolha vale a partir da próxima
+  transmissão, sem interromper a conexão, e não muda o áudio que você recebe, que
+  depende da escolha de quem fala:
+
+  | Qualidade | Rede usada para falar | Quem consegue ouvir |
+  |-----------|-----------------------|---------------------|
+  | 8 kHz (padrão) | cerca de 61 kbit/s | versões posteriores à 0.1.0 |
+  | 12 kHz | cerca de 77 kbit/s | versões posteriores à 0.1.0 |
+  | 16 kHz | cerca de 93 kbit/s | todas as versões |
+
 - A troca do dispositivo de saída vale ao clicar em **OK**; a do microfone, na
   próxima transmissão. Trocar só os dispositivos não interrompe a conexão.
 - Se o dispositivo escolhido for desconectado, o cliente usa o padrão do sistema,
@@ -328,10 +341,13 @@ Detalhes de funcionamento:
 
 O formato completo está em `common/include/lncomm/protocol.h`.
 
-**Áudio:** 16 kHz mono em quadros de 20 ms, com codec IMA-ADPCM (164 bytes por
-quadro). Isso dá cerca de 82 kbit/s de envio por pessoa falando, ou cerca de
-93 kbit/s com cabeçalhos UDP/IPv4. Cada quadro pode ser decodificado sozinho, e
-o cliente tem um buffer de jitter para reordenar pacotes e disfarçar perdas.
+**Áudio:** mono, em quadros de 20 ms, com codec ADPCM de 4 bits por amostra. Cada
+quadro tem 84 bytes em 8 kHz, 124 em 12 kHz e 164 em 16 kHz. Com criptografia e
+cabeçalhos UDP/IPv4, o envio por pessoa falando usa cerca de 61, 77 ou 93 kbit/s.
+Em 16 kHz, é usado o IMA-ADPCM. Em 8 e 12 kHz, uma variante que ajusta a previsão
+à voz em cada quadro, para que a taxa menor não aumente muito o ruído. Cada quadro
+pode ser decodificado sozinho, e o cliente tem um buffer de jitter para reordenar
+pacotes e disfarçar perdas. O servidor repassa o áudio sem decodificá-lo.
 
 **Autenticação:** a chave de acesso nunca trafega. O cliente envia um
 identificador derivado dela e comprova que a possui com HMAC-SHA-256, em um

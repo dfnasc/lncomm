@@ -63,6 +63,11 @@ void Engine::setAudioDevices(const QByteArray& inputId, const QByteArray& output
     audio_->setOutputDevice(outputId);
 }
 
+void Engine::setVoiceSampleRate(int sampleRate)
+{
+    radio_->setVoiceSampleRate(sampleRate);
+}
+
 void Engine::setInputVolume(int percent)
 {
     audio_->setInputVolume(percent);

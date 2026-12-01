@@ -2,6 +2,7 @@
 #include "lncomm/crypto.h"
 #include "lncomm/protocol.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -199,6 +200,71 @@ void testAdpcm()
     invalid[2] = 89;
     PcmFrame out;
     check(!adpcmDecode(invalid, out), "ADPCM rejeita indice invalido");
+    check(encoder.encode(out)[3] == 0, "ADPCM comum usa sempre o preditor IMA");
+}
+
+// SNR de um sinal com várias frequências. Cada quadro é decodificado
+// isoladamente. Retorna -1 se a decodificação falhar.
+double adaptiveSnr(int sampleRate, bool adaptive)
+{
+    const std::size_t count = std::size_t(sampleRate / 50);
+    AdpcmEncoder encoder;
+    std::vector<std::int16_t> pcm(count);
+    std::vector<std::int16_t> decoded(count);
+    std::vector<std::uint8_t> data(adpcmSize(count));
+    double signal = 0;
+    double noise = 0;
+    for (int frame = 0; frame < 50; ++frame) {
+        for (std::size_t i = 0; i < count; ++i) {
+            const double t = double(std::size_t(frame) * count + i) / sampleRate;
+            const double phase = 2 * 3.14159265358979 * t;
+            pcm[i] = std::int16_t(6000 * std::sin(220 * phase) + 5000 * std::sin(900 * phase)
+                                  + 2000 * std::sin(2300 * phase));
+        }
+        if (adaptive) {
+            encoder.encodeAdaptive(pcm, data);
+        } else {
+            PcmFrame full{};
+            std::copy(pcm.begin(), pcm.end(), full.begin());
+            const AdpcmFrame encoded = encoder.encode(full);
+            std::copy_n(encoded.begin(), data.size(), data.begin());
+        }
+        if (!adpcmDecode(data, decoded))
+            return -1;
+        if (frame == 0)
+            continue;
+        for (std::size_t i = 0; i < count; ++i) {
+            signal += double(pcm[i]) * pcm[i];
+            noise += std::pow(double(pcm[i]) - decoded[i], 2);
+        }
+    }
+    return 10 * std::log10(signal / (noise + 1e-9));
+}
+
+void testAdaptiveAdpcm()
+{
+    check(adpcmSize(160) == 84 && adpcmSize(240) == 124 && adpcmSize(320) == kAdpcmFrameSize,
+          "ADPCM com o tamanho esperado em cada taxa");
+    check(adaptiveSnr(8000, true) > adaptiveSnr(8000, false) + 3,
+          "ADPCM adaptativo reduz o ruido em 8 kHz");
+    check(adaptiveSnr(12000, true) > 20, "ADPCM adaptativo em 12 kHz");
+
+    // Extremos não podem estourar, com qualquer preditor recebido da rede.
+    std::vector<std::int16_t> pcm(160);
+    for (std::size_t i = 0; i < pcm.size(); ++i)
+        pcm[i] = (i / 3) % 2 ? 32767 : -32768;
+    std::vector<std::uint8_t> data(adpcmSize(pcm.size()));
+    AdpcmEncoder encoder;
+    encoder.encodeAdaptive(pcm, data);
+    bool decoded = true;
+    for (int predictor = 0; predictor < 256; ++predictor) {
+        data[3] = std::uint8_t(predictor);
+        decoded = decoded && adpcmDecode(data, pcm);
+    }
+    check(decoded, "ADPCM aceita todos os preditores");
+
+    pcm.resize(240);
+    check(!adpcmDecode(data, pcm), "ADPCM rejeita tamanho de outra taxa");
 }
 
 } // namespace
@@ -212,6 +278,7 @@ int main()
     testPages();
     testReader();
     testAdpcm();
+    testAdaptiveAdpcm();
     std::printf("\n%d falha(s)\n", failures);
     return failures == 0 ? 0 : 1;
 }

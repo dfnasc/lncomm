@@ -4,7 +4,10 @@
 #include <QUdpSocket>
 #include <QVariant>
 
+#include <algorithm>
 #include <array>
+#include <cmath>
+#include <span>
 
 using namespace lncomm;
 
@@ -17,6 +20,26 @@ constexpr int kRetryMs = 2000;
 constexpr int kRejectedRetryMs = 10000;
 constexpr int kSpeakerHoldMs = 400;
 constexpr int kMaxDatagramsPerRead = 256;
+
+// Retorna 0 se o codec não for conhecido.
+int codecSampleRate(quint8 codec)
+{
+    switch (codec) {
+    case kCodecImaAdpcm:
+        return kSampleRate;
+    case kCodecAdaptiveAdpcm8k:
+        return 8000;
+    case kCodecAdaptiveAdpcm12k:
+        return 12000;
+    default:
+        return 0;
+    }
+}
+
+std::size_t frameSamples(int sampleRate)
+{
+    return std::size_t(sampleRate) * kFrameSamples / kSampleRate;
+}
 
 } // namespace
 
@@ -130,6 +153,7 @@ void RadioClient::reset()
     }
 
     link_.reset();
+    sendingRate_ = 0;
     channel_ = 0;
     channelsRevision_ = 0;
     rosterRevision_ = 0;
@@ -190,21 +214,54 @@ void RadioClient::selectChannel(quint16 channel)
     sendKeepAlive();
 }
 
+void RadioClient::setVoiceSampleRate(int sampleRate)
+{
+    voiceSampleRate_ = sampleRate;
+}
+
 void RadioClient::sendAudio(const PcmFrame& frame, bool last)
 {
     if (!canTransmit())
         return;
-    const AdpcmFrame encoded = encoder_.encode(frame);
-    if (last)
+    if (sendingRate_ == 0) {
+        sendingRate_ = voiceSampleRate_;
+        downsampler_.reset();
+        if (sendingRate_ != kSampleRate)
+            downsampler_.emplace(kSampleRate, sendingRate_);
+    }
+
+    AdpcmFrame encoded;
+    quint8 codec = kCodecImaAdpcm;
+    std::size_t size = encoded.size();
+    if (!downsampler_) {
+        encoded = encoder_.encode(frame);
+    } else {
+        std::array<float, kFrameSamples> input;
+        std::copy(frame.begin(), frame.end(), input.begin());
+        std::array<float, kFrameSamples> converted;
+        const std::size_t count = frameSamples(sendingRate_);
+        downsampler_->process(input, std::span(converted).first(count));
+
+        PcmFrame pcm;
+        for (std::size_t i = 0; i < count; ++i)
+            pcm[i] = qint16(std::lround(std::clamp(converted[i], -32768.0f, 32767.0f)));
+        codec = sendingRate_ == 8000 ? kCodecAdaptiveAdpcm8k : kCodecAdaptiveAdpcm12k;
+        size = adpcmSize(count);
+        encoder_.encodeAdaptive(std::span<const std::int16_t>(pcm).first(count),
+                                std::span(encoded).first(size));
+    }
+    if (last) {
         encoder_.reset();
+        sendingRate_ = 0;
+    }
 
     std::array<std::uint8_t, 2 + kAudioHeaderSize + kAdpcmFrameSize> buffer;
     Writer writer(buffer);
     writer.u16(channel_);
     writer.u32(audioSequence_++);
     writer.u8(last ? kAudioFlagLast : 0);
-    writer.u8(kCodecImaAdpcm);
-    writer.bytes(encoded);
+    writer.u8(codec);
+    writer.bytes(Bytes(encoded).first(size));
     sendSecure(PacketType::Audio, writer.written());
 }
 
@@ -372,10 +429,10 @@ void RadioClient::onAudio(Bytes payload)
     const quint16 speaker = reader.u16();
     const quint32 sequence = reader.u32();
     const bool last = (reader.u8() & kAudioFlagLast) != 0;
-    const quint8 codec = reader.u8();
-    PcmFrame frame;
-    if (!reader.ok() || channel == 0 || channel != channel_ || codec != kCodecImaAdpcm
-        || !adpcmDecode(reader.rest(), frame)) {
+    const int sampleRate = codecSampleRate(reader.u8());
+    PcmFrame frame{};
+    if (!reader.ok() || channel == 0 || channel != channel_ || sampleRate == 0
+        || !adpcmDecode(reader.rest(), std::span(frame).first(frameSamples(sampleRate)))) {
         return;
     }
 
@@ -388,7 +445,7 @@ void RadioClient::onAudio(Bytes payload)
         if (isNew)
             emit speakersChanged(QSet<quint16>(speakers_.keyBegin(), speakers_.keyEnd()));
     }
-    emit audioReceived(speaker, sequence, last, frame);
+    emit audioReceived(speaker, sequence, last, frame, sampleRate);
 }
 
 void RadioClient::onKick(Bytes payload)

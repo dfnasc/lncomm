@@ -1,5 +1,7 @@
 #include "jittermixer.h"
 
+#include <span>
+
 namespace {
 
 constexpr std::size_t kPrebufferFrames = 3; // 60 ms
@@ -9,15 +11,10 @@ constexpr int kMaxConcealed = 3;
 constexpr int kMaxMissed = 15; // 300 ms sem pacotes encerra a transmissão
 constexpr quint32 kRestartGap = 100;
 
-void add(const lncomm::PcmFrame& frame, float gain, JitterMixer::Output& output)
-{
-    for (std::size_t i = 0; i < output.size(); ++i)
-        output[i] += float(frame[i]) * gain / 32768.0f;
-}
-
 } // namespace
 
-void JitterMixer::push(quint16 speaker, quint32 sequence, bool last, const lncomm::PcmFrame& frame)
+void JitterMixer::push(quint16 speaker, quint32 sequence, bool last, const lncomm::PcmFrame& frame,
+                       int sampleRate)
 {
     Stream& stream = streams_[speaker];
     if (stream.playing && sequence < stream.next) {
@@ -32,7 +29,7 @@ void JitterMixer::push(quint16 speaker, quint32 sequence, bool last, const lncom
     if (last)
         stream.lastSequence = sequence;
 
-    stream.frames.emplace(sequence, frame);
+    stream.frames.emplace(sequence, Frame{frame, sampleRate});
     if (stream.frames.size() > kMaxFrames) {
         // Rajada após travamento da rede: descarta o mais antigo e volta ao
         // atraso normal.
@@ -59,6 +56,28 @@ void JitterMixer::clear()
     streams_.clear();
 }
 
+void JitterMixer::add(Stream& stream, const Frame& frame, float gain, Output& output)
+{
+    Output samples;
+    const std::size_t count = std::size_t(frame.sampleRate) * samples.size() / lncomm::kSampleRate;
+    for (std::size_t i = 0; i < count; ++i)
+        samples[i] = float(frame.samples[i]) * gain / 32768.0f;
+
+    if (frame.sampleRate == lncomm::kSampleRate) {
+        stream.upsampler.reset();
+    } else {
+        if (!stream.upsampler || stream.upsamplerRate != frame.sampleRate) {
+            stream.upsampler.emplace(frame.sampleRate, lncomm::kSampleRate);
+            stream.upsamplerRate = frame.sampleRate;
+        }
+        Output converted;
+        stream.upsampler->process(std::span<const float>(samples).first(count), converted);
+        samples = converted;
+    }
+    for (std::size_t i = 0; i < output.size(); ++i)
+        output[i] += samples[i];
+}
+
 bool JitterMixer::mixStream(Stream& stream, Output& output)
 {
     if (!stream.playing) {
@@ -73,7 +92,7 @@ bool JitterMixer::mixStream(Stream& stream, Output& output)
 
     const auto frame = stream.frames.find(stream.next);
     if (frame != stream.frames.end()) {
-        add(frame->second, 1.0f, output);
+        add(stream, frame->second, 1.0f, output);
         stream.previous = frame->second;
         stream.frames.erase(frame);
         stream.missed = 0;
@@ -81,8 +100,8 @@ bool JitterMixer::mixStream(Stream& stream, Output& output)
     } else {
         ++stream.missed;
         // Repete o último quadro, cada vez mais baixo, e depois silencia.
-        if (stream.missed <= kMaxConcealed)
-            add(stream.previous, 0.6f / float(stream.missed), output);
+        const bool conceal = stream.missed <= kMaxConcealed;
+        add(stream, stream.previous, conceal ? 0.6f / float(stream.missed) : 0.0f, output);
 
         if (stream.frames.empty()) {
             // Nada na fila: pode ser só atraso, então não avança a posição.
