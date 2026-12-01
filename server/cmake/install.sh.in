@@ -1,0 +1,146 @@
+#!/bin/sh
+# Instala o conteúdo deste pacote no sistema em que é executado. É usado tanto
+# na instalação local quanto na remota, que não precisa ter o CMake.
+#
+# Opções: --sudo      usa sudo se não for executado como root
+#         --restart   reinicia o serviço, se estiver em execução
+#
+# Com DESTDIR (criação de pacotes), só copia os arquivos: não cria usuário,
+# não altera donos e não chama o systemd.
+#
+# Gerado a partir de server/cmake/install.sh.in.
+set -eu
+umask 022
+
+bin_dir='@LNCOMM_BINDIR@'
+config_dir='@LNCOMM_CONFIG_DIR@'
+unit_dir='@LNCOMM_SYSTEMD_UNIT_DIR@'
+sysusers_dir='@LNCOMM_SYSUSERS_DIR@'
+service='lncomm-server.service'
+
+root=${DESTDIR:-}
+package=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+
+fail() {
+    echo "Erro: $*" >&2
+    exit 1
+}
+
+use_sudo=no
+restart=no
+restart_option=
+for option in "$@"; do
+    case $option in
+    --sudo) use_sudo=yes ;;
+    --restart) restart=yes restart_option=--restart ;;
+    *) fail "opção desconhecida: $option" ;;
+    esac
+done
+
+if [ -z "$root" ] && [ "$(id -u)" -ne 0 ]; then
+    [ "$use_sudo" = yes ] || fail "a instalação nesta máquina precisa de root (use sudo).
+Para instalar no servidor de produção, preencha LNCOMM_DEPLOY_HOST em server/deploy.cmake."
+    command -v sudo > /dev/null || fail "conecte como root ou instale o sudo no servidor."
+    # shellcheck disable=SC2086 # a opção vazia deve mesmo desaparecer
+    exec sudo sh "$package/install.sh" $restart_option
+fi
+
+# ---------------------------------------------------------------------------
+# Verificações feitas antes de qualquer alteração no sistema.
+
+has_account() {
+    getent group lncomm > /dev/null 2>&1 && getent passwd lncomm > /dev/null 2>&1
+}
+
+if [ -z "$root" ]; then
+    # Detecta outra arquitetura ou uma distribuição com bibliotecas antigas.
+    for program in lncomm-server lncomm-users; do
+        "$package/bin/$program" --help > /dev/null || fail \
+            "$program não funciona neste sistema ($(uname -m)); nada foi alterado.
+Compile o servidor na mesma distribuição e versão do destino, ou em uma mais antiga."
+    done
+
+    if ! has_account; then
+        echo "Criando o usuário de sistema: lncomm"
+        systemd-sysusers "$package/lncomm.conf" || true
+        has_account || fail "não foi possível criar o usuário e o grupo 'lncomm'.
+Crie-os no servidor e repita a instalação:
+  useradd --system --user-group --no-create-home --shell /usr/sbin/nologin lncomm"
+    fi
+fi
+
+# ---------------------------------------------------------------------------
+# Arquivos
+
+# install_file ORIGEM DESTINO MODO [DONO]
+# Grava ao lado e depois renomeia: o destino nunca fica incompleto, e um
+# executável em uso pode ser substituído.
+install_file() {
+    mkdir -p "$(dirname "$2")"
+    rm -f "$2.new"
+    (umask 077 && cp "$1" "$2.new")
+    if [ -z "$root" ] && [ -n "${4:-}" ]; then
+        chown "$4" "$2.new"
+    fi
+    chmod "$3" "$2.new"
+    mv -f "$2.new" "$2"
+    echo "Instalado: $2"
+}
+
+if [ -z "$unit_dir" ]; then
+    unit_dir=/usr/lib/systemd/system
+    # Distribuições sem /usr unificado.
+    if [ ! -d "$unit_dir" ] && [ -d /lib/systemd/system ]; then
+        unit_dir=/lib/systemd/system
+    fi
+fi
+
+install_file "$package/bin/lncomm-server" "$root$bin_dir/lncomm-server" 755
+install_file "$package/bin/lncomm-users" "$root$bin_dir/lncomm-users" 755
+install_file "$package/$service" "$root$unit_dir/$service" 644
+install_file "$package/lncomm.conf" "$root$sysusers_dir/lncomm.conf" 644
+
+# O que já existe na configuração nunca é alterado: users.conf contém as
+# chaves. O teste com -L preserva também links com destino indisponível.
+if [ ! -d "$root$config_dir" ]; then
+    mkdir -p "$(dirname "$root$config_dir")"
+    mkdir -m 0750 "$root$config_dir"
+    if [ -z "$root" ]; then
+        chown root:lncomm "$root$config_dir"
+    fi
+    echo "Criado: $root$config_dir"
+fi
+for name in server.conf channels.conf users.conf; do
+    target=$root$config_dir/$name
+    if [ -e "$target" ] || [ -L "$target" ]; then
+        echo "Mantido: $target"
+    else
+        install_file "$package/config/$name" "$target" 640 root:lncomm
+    fi
+done
+
+# ---------------------------------------------------------------------------
+# Serviço. Nunca é habilitado nem iniciado aqui: na primeira instalação, ele
+# depende do cadastro de pelo menos um usuário.
+
+if [ -n "$root" ] || [ ! -d /run/systemd/system ]; then
+    exit 0
+fi
+systemctl daemon-reload || fail "os arquivos foram instalados, mas 'systemctl daemon-reload' falhou."
+
+if ! systemctl is-active --quiet "$service"; then
+    echo "O serviço lncomm-server não está em execução e não foi iniciado."
+elif [ "$restart" = no ]; then
+    echo "A versão anterior continua em execução. Para usar a nova:"
+    echo "  sudo systemctl restart lncomm-server"
+else
+    "$bin_dir/lncomm-server" --check --config "$config_dir/server.conf" || fail \
+        "os arquivos foram instalados, mas a configuração é inválida. O serviço não foi
+reiniciado, e a versão anterior continua em execução."
+    systemctl restart "$service" || fail "os arquivos foram instalados, mas o reinício do serviço falhou.
+Veja o motivo no servidor com: journalctl -u lncomm-server"
+    sleep 1 # tempo para uma falha na inicialização aparecer
+    systemctl is-active --quiet "$service" || fail "o serviço parou logo após reiniciar.
+Veja o motivo no servidor com: journalctl -u lncomm-server"
+    echo "Serviço reiniciado com a nova versão."
+fi

@@ -1,0 +1,30 @@
+[Unit]
+Description=Servidor de radio comunicacao lncomm
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=lncomm
+Group=lncomm
+ExecStart=@LNCOMM_BINDIR@/lncomm-server --config @LNCOMM_CONFIG_DIR@/server.conf
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=2
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

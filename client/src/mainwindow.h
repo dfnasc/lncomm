@@ -1,0 +1,76 @@
+#pragma once
+
+#include "keyboardstate.h"
+#include "radioclient.h"
+
+#include <QSystemTrayIcon>
+#include <QWidget>
+
+class HotkeyEdit;
+class QComboBox;
+class QGroupBox;
+class QLabel;
+class QListWidget;
+class QSlider;
+
+// Painel único da aplicação. Fechar a janela a esconde na bandeja; para
+// encerrar, usa-se o item "Sair" do menu da bandeja.
+class MainWindow : public QWidget
+{
+    Q_OBJECT
+
+public:
+    explicit MainWindow(QWidget* parent = nullptr);
+
+    // Emite os valores salvos; chamar depois de conectar os sinais ao Engine.
+    void applySavedSettings();
+    void showPanel();
+
+public slots:
+    void onStateChanged(RadioClient::State state, const QString& message);
+    void onChannelsChanged(const QList<ChannelInfo>& channels);
+    void onParticipantsChanged(const QList<Participant>& participants);
+    void onSpeakersChanged(const QSet<quint16>& speakers);
+    void onTransmittingChanged(bool transmitting);
+    void onAudioError(const QString& message);
+    void selectNextChannel();
+
+signals:
+    void connectRequested(const QString& host, quint16 port, const QString& accessKey);
+    void channelSelected(quint16 channel);
+    void volumeChanged(int percent);
+    void hotkeysChanged(const HotkeyCombo& pushToTalk, const HotkeyCombo& nextChannel);
+    void hotkeysEnabledChanged(bool enabled);
+
+protected:
+    void closeEvent(QCloseEvent* event) override;
+
+private:
+    void createLayout(bool hotkeysAvailable);
+    void createTray();
+    void openSettings();
+    void quit();
+    void onChannelIndexChanged(int index);
+    void changeHotkey(HotkeyEdit* edit, const HotkeyCombo& combo);
+    void updateStatus();
+    void updateParticipants();
+
+    QLabel* statusLabel_;
+    QLabel* messageLabel_;
+    QComboBox* channelCombo_;
+    QGroupBox* participantsGroup_;
+    QListWidget* participantsList_;
+    QSlider* volumeSlider_;
+    QLabel* volumeLabel_;
+    HotkeyEdit* pushToTalkEdit_;
+    HotkeyEdit* nextChannelEdit_;
+    QSystemTrayIcon* tray_;
+
+    RadioClient::State state_ = RadioClient::State::Offline;
+    QString message_;
+    QList<Participant> participants_;
+    QSet<quint16> speakers_;
+    bool transmitting_ = false;
+    bool trayHintShown_ = false;
+    bool quitting_ = false;
+};

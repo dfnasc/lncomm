@@ -1,0 +1,2 @@
+# Usuário e grupo de sistema do servidor lncomm (veja sysusers.d(5)).
+u lncomm - "Servidor lncomm"

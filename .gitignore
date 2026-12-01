@@ -1,0 +1,11 @@
+build/
+build-*/
+dist/
+out/
+CMakeUserPresets.json
+CMakeLists.txt.user*
+.vs/
+.vscode/
+.idea/
+.cache/
+compile_commands.json

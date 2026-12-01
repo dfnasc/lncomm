@@ -1,0 +1,5 @@
+# Quebras de linha LF em todos os sistemas: com CRLF, os scripts de instalação
+# do servidor não funcionam no Linux.
+* text=auto eol=lf
+
+*.ico binary
