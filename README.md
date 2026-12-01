@@ -323,8 +323,8 @@ Detalhes de funcionamento:
 
   | Qualidade | Rede usada para falar | Quem consegue ouvir |
   |-----------|-----------------------|---------------------|
-  | 8 kHz (padrão) | cerca de 61 kbit/s | versões posteriores à 0.1.0 |
-  | 12 kHz | cerca de 77 kbit/s | versões posteriores à 0.1.0 |
+  | 8 kHz (padrão) | cerca de 61 kbit/s | 0.2.0 ou mais recente |
+  | 12 kHz | cerca de 77 kbit/s | 0.2.0 ou mais recente |
   | 16 kHz | cerca de 93 kbit/s | todas as versões |
 
 - A troca do dispositivo de saída vale ao clicar em **OK**; a do microfone, na
