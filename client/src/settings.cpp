@@ -14,8 +14,25 @@ const QString kPort = QStringLiteral("server/port");
 const QString kAccessKey = QStringLiteral("server/accessKey");
 const QString kLastChannel = QStringLiteral("panel/channel");
 const QString kVolume = QStringLiteral("panel/volume");
+const QString kInputVolume = QStringLiteral("panel/inputVolume");
+const QString kInputDevice = QStringLiteral("audio/input");
+const QString kOutputDevice = QStringLiteral("audio/output");
 const QString kPushToTalk = QStringLiteral("hotkeys/pushToTalk");
 const QString kNextChannel = QStringLiteral("hotkeys/nextChannel");
+
+AudioDeviceChoice loadDevice(const QString& name)
+{
+    const QSettings settings;
+    return {settings.value(name + QStringLiteral("Id")).toByteArray(),
+            settings.value(name + QStringLiteral("Name")).toString()};
+}
+
+void saveDevice(const QString& name, const AudioDeviceChoice& device)
+{
+    QSettings settings;
+    settings.setValue(name + QStringLiteral("Id"), device.id);
+    settings.setValue(name + QStringLiteral("Name"), device.name);
+}
 
 HotkeyCombo loadCombo(const QString& name, const HotkeyCombo& fallback)
 {
@@ -62,6 +79,17 @@ void setServer(const ServerSettings& server)
     settings.setValue(kAccessKey, server.accessKey);
 }
 
+AudioSettings audio()
+{
+    return {loadDevice(kInputDevice), loadDevice(kOutputDevice)};
+}
+
+void setAudio(const AudioSettings& audio)
+{
+    saveDevice(kInputDevice, audio.input);
+    saveDevice(kOutputDevice, audio.output);
+}
+
 QString lastChannel()
 {
     return QSettings().value(kLastChannel).toString();
@@ -80,6 +108,16 @@ int volume()
 void setVolume(int percent)
 {
     QSettings().setValue(kVolume, percent);
+}
+
+int inputVolume()
+{
+    return std::clamp(QSettings().value(kInputVolume, 100).toInt(), 0, 100);
+}
+
+void setInputVolume(int percent)
+{
+    QSettings().setValue(kInputVolume, percent);
 }
 
 HotkeyCombo pushToTalk(const HotkeyCombo& fallback)

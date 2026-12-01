@@ -9,6 +9,7 @@
 #include <QComboBox>
 #include <QFormLayout>
 #include <QGroupBox>
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QListWidget>
 #include <QMenu>
@@ -30,6 +31,7 @@ const QColor kReceivingColor(0x15, 0x65, 0xc0);
 const QColor kTransmittingColor(0xc6, 0x28, 0x28);
 
 constexpr int kMinHotkeyKeys = 2;
+constexpr int kVolumePreviewMs = 200; // maior que a duração do beep
 
 // Ícone da aplicação: um ponto emitindo ondas, na cor do estado atual.
 QIcon radioIcon(const QColor& color)
@@ -65,6 +67,20 @@ QIcon dotIcon(const QColor& color)
     return QIcon(pixmap);
 }
 
+// Cria um controle de 0 a 100% com o valor exibido ao lado.
+QHBoxLayout* createVolumeControl(QSlider*& slider, QLabel*& label)
+{
+    slider = new QSlider(Qt::Horizontal);
+    slider->setRange(0, 100);
+    label = new QLabel;
+    label->setMinimumWidth(label->fontMetrics().horizontalAdvance(MainWindow::tr("100%")));
+    label->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    auto* layout = new QHBoxLayout;
+    layout->addWidget(slider);
+    layout->addWidget(label);
+    return layout;
+}
+
 // Verdadeiro se pressionar "combo" também acionaria "other", ou vice-versa.
 bool conflicts(const HotkeyCombo& combo, const HotkeyCombo& other)
 {
@@ -89,6 +105,8 @@ MainWindow::MainWindow(QWidget* parent)
 
     volumeSlider_->setValue(Settings::volume());
     volumeLabel_->setText(tr("%1%").arg(volumeSlider_->value()));
+    inputVolumeSlider_->setValue(Settings::inputVolume());
+    inputVolumeLabel_->setText(tr("%1%").arg(inputVolumeSlider_->value()));
     pushToTalkEdit_->setCombo(Settings::pushToTalk(keyboard->defaultPushToTalk()));
     nextChannelEdit_->setCombo(Settings::nextChannel(keyboard->defaultNextChannel()));
 
@@ -96,6 +114,18 @@ MainWindow::MainWindow(QWidget* parent)
         volumeLabel_->setText(tr("%1%").arg(value));
         Settings::setVolume(value);
         emit volumeChanged(value);
+        requestVolumePreview();
+    });
+    volumePreviewTimer_.setSingleShot(true);
+    volumePreviewTimer_.setInterval(kVolumePreviewMs);
+    connect(&volumePreviewTimer_, &QTimer::timeout, this, [this] {
+        if (volumePreviewPending_)
+            requestVolumePreview();
+    });
+    connect(inputVolumeSlider_, &QSlider::valueChanged, this, [this](int value) {
+        inputVolumeLabel_->setText(tr("%1%").arg(value));
+        Settings::setInputVolume(value);
+        emit inputVolumeChanged(value);
     });
     connect(channelCombo_, &QComboBox::currentIndexChanged, this,
             &MainWindow::onChannelIndexChanged);
@@ -125,21 +155,14 @@ void MainWindow::createLayout(bool hotkeysAvailable)
     channelCombo_ = new QComboBox;
     channelCombo_->setEnabled(false);
 
-    volumeSlider_ = new QSlider(Qt::Horizontal);
-    volumeSlider_->setRange(0, 100);
-    volumeLabel_ = new QLabel;
-    volumeLabel_->setMinimumWidth(volumeLabel_->fontMetrics().horizontalAdvance(tr("100%")));
-    volumeLabel_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    auto* volumeLayout = new QHBoxLayout;
-    volumeLayout->addWidget(volumeSlider_);
-    volumeLayout->addWidget(volumeLabel_);
-
     pushToTalkEdit_ = new HotkeyEdit;
     nextChannelEdit_ = new HotkeyEdit;
 
     auto* form = new QFormLayout;
     form->addRow(tr("Canal:"), channelCombo_);
-    form->addRow(tr("Volume:"), volumeLayout);
+    form->addRow(tr("Volume de saída:"), createVolumeControl(volumeSlider_, volumeLabel_));
+    form->addRow(tr("Volume de entrada:"),
+                 createVolumeControl(inputVolumeSlider_, inputVolumeLabel_));
     form->addRow(tr("Transmitir (manter pressionado):"), pushToTalkEdit_);
     form->addRow(tr("Próximo canal:"), nextChannelEdit_);
 
@@ -187,11 +210,25 @@ void MainWindow::createTray()
 void MainWindow::applySavedSettings()
 {
     tray_->show();
+    const AudioSettings audio = Settings::audio();
+    emit audioDevicesChanged(audio.input.id, audio.output.id);
+    emit inputVolumeChanged(inputVolumeSlider_->value());
     emit volumeChanged(volumeSlider_->value());
     emit hotkeysChanged(pushToTalkEdit_->combo(), nextChannelEdit_->combo());
 
     const ServerSettings server = Settings::server();
     emit connectRequested(server.host, server.port, server.accessKey);
+}
+
+void MainWindow::requestVolumePreview()
+{
+    // A primeira mudança toca na hora. As seguintes esperam o fim do intervalo e
+    // viram um único beep, que assim sempre toca no volume final.
+    volumePreviewPending_ = volumePreviewTimer_.isActive();
+    if (volumePreviewPending_)
+        return;
+    volumePreviewTimer_.start();
+    emit volumePreviewRequested();
 }
 
 void MainWindow::showPanel()
@@ -237,12 +274,22 @@ void MainWindow::quit()
 
 void MainWindow::openSettings()
 {
-    SettingsDialog dialog(Settings::server(), this);
+    const ServerSettings previous = Settings::server();
+    SettingsDialog dialog(previous, Settings::audio(), this);
     if (dialog.exec() != QDialog::Accepted)
         return;
-    const ServerSettings server = dialog.settings();
-    Settings::setServer(server);
-    emit connectRequested(server.host, server.port, server.accessKey);
+
+    const AudioSettings audio = dialog.audio();
+    Settings::setAudio(audio);
+    emit audioDevicesChanged(audio.input.id, audio.output.id);
+
+    // Trocar só os dispositivos de áudio não derruba a conexão. Sem conexão,
+    // OK sempre tenta conectar de novo.
+    const ServerSettings server = dialog.server();
+    if (server != previous || state_ != RadioClient::State::Online) {
+        Settings::setServer(server);
+        emit connectRequested(server.host, server.port, server.accessKey);
+    }
 }
 
 void MainWindow::changeHotkey(HotkeyEdit* edit, const HotkeyCombo& combo)

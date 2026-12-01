@@ -2,12 +2,26 @@
 
 #include "keyboardstate.h"
 
+#include <QByteArray>
 #include <QString>
 
 struct ServerSettings {
     QString host;
     quint16 port = 0;
     QString accessKey;
+
+    bool operator==(const ServerSettings&) const = default;
+};
+
+// Dispositivo de áudio escolhido. Um id vazio indica o padrão do sistema.
+struct AudioDeviceChoice {
+    QByteArray id;
+    QString name; // exibido quando o dispositivo está desconectado
+};
+
+struct AudioSettings {
+    AudioDeviceChoice input;
+    AudioDeviceChoice output;
 };
 
 // Preferências gravadas no perfil do usuário do sistema (QSettings).
@@ -16,12 +30,17 @@ namespace Settings {
 ServerSettings server();
 void setServer(const ServerSettings& server);
 
+AudioSettings audio();
+void setAudio(const AudioSettings& audio);
+
 // O canal é lembrado pelo nome, pois o id pode mudar ao reiniciar o servidor.
 QString lastChannel();
 void setLastChannel(const QString& name);
 
-int volume();
+int volume(); // saída
 void setVolume(int percent);
+int inputVolume();
+void setInputVolume(int percent);
 
 HotkeyCombo pushToTalk(const HotkeyCombo& fallback);
 void setPushToTalk(const HotkeyCombo& combo);

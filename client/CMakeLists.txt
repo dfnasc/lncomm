@@ -31,6 +31,7 @@ qt_add_executable(lncomm-client
     src/main.cpp
     src/mainwindow.cpp
     src/mainwindow.h
+    src/outputvolumemonitor.h
     src/radioclient.cpp
     src/radioclient.h
     src/resampler.cpp
@@ -39,6 +40,8 @@ qt_add_executable(lncomm-client
     src/settings.h
     src/settingsdialog.cpp
     src/settingsdialog.h
+    src/sounds.cpp
+    src/sounds.h
 )
 
 target_compile_definitions(lncomm-client PRIVATE
@@ -46,20 +49,25 @@ target_compile_definitions(lncomm-client PRIVATE
     LNCOMM_VERSION="${PROJECT_VERSION}"
 )
 
-# Leitura global do teclado, específica de cada plataforma.
+# Leitura global do teclado e aviso de mudança no volume do sistema, específicos
+# de cada plataforma.
 if(WIN32)
     target_sources(lncomm-client PRIVATE
         resources/lncomm-client.rc
         src/keyboardstate_win.cpp
+        src/outputvolumemonitor_win.cpp
     )
     # Permite que o compilador de recursos encontre o ícone.
     target_include_directories(lncomm-client PRIVATE resources)
     target_compile_definitions(lncomm-client PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-    target_link_libraries(lncomm-client PRIVATE user32)
+    target_link_libraries(lncomm-client PRIVATE ole32 user32)
     set_target_properties(lncomm-client PROPERTIES WIN32_EXECUTABLE ON)
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_package(X11 REQUIRED)
-    target_sources(lncomm-client PRIVATE src/keyboardstate_x11.cpp)
+    target_sources(lncomm-client PRIVATE
+        src/keyboardstate_x11.cpp
+        src/outputvolumemonitor_stub.cpp
+    )
     target_link_libraries(lncomm-client PRIVATE X11::X11)
 else()
     message(FATAL_ERROR "O cliente suporta Windows e Linux (X11).")

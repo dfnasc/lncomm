@@ -1,6 +1,5 @@
 #include "audioengine.h"
 
-#include <QAudioDevice>
 #include <QIODevice>
 #include <QMediaDevices>
 
@@ -15,6 +14,22 @@ constexpr int kReopenIntervalMs = 2000;
 constexpr qint64 kOutputTargetUs = 60'000;  // áudio mantido na fila do dispositivo
 constexpr qint64 kOutputBufferUs = 120'000;
 constexpr qint64 kCaptureBufferUs = 100'000;
+constexpr int kPreviewHoldMs = 1500; // saída aberta após o beep de volume
+
+constexpr int kFrameMs = int(lncomm::kFrameSamples) * 1000 / lncomm::kSampleRate;
+
+// Neste computador, o som de início some até aqui, para que o microfone não
+// capte a ressonância.
+constexpr int kLocalStartFrames = 10; // 200 ms
+
+// Folga até a voz ser transmitida. Compensa o atraso da saída de áudio.
+constexpr int kGuardFrames = 6; // 120 ms
+
+// Máximo enviado de uma só vez por flushEnding(). Quem ouve guarda até 12
+// quadros (ver jittermixer.cpp) e normalmente já tem alguns na fila.
+constexpr int kMaxFlushFrames = 8;
+
+constexpr int kPreviewFadeFrames = 2; // some com outros sons antes do beep de volume
 
 QAudioFormat chooseFormat(const QAudioDevice& device)
 {
@@ -23,6 +38,52 @@ QAudioFormat chooseFormat(const QAudioDevice& device)
     format.setChannelCount(1);
     format.setSampleFormat(QAudioFormat::Int16);
     return device.isFormatSupported(format) ? format : device.preferredFormat();
+}
+
+QAudioDevice findDevice(const QList<QAudioDevice>& devices, const QByteArray& id,
+                        const QAudioDevice& fallback)
+{
+    for (const QAudioDevice& device : devices) {
+        if (device.id() == id)
+            return device;
+    }
+    return fallback;
+}
+
+void addSample(qint16& target, double value)
+{
+    target = qint16(std::lround(std::clamp(double(target) + value, -32768.0, 32767.0)));
+}
+
+// Soma um som à fila, a partir de um quadro dela, sem cortar o que já toca.
+void mixSound(std::deque<lncomm::PcmFrame>& queue, const SoundFrames& frames, int delayFrames)
+{
+    const std::size_t first = std::size_t(delayFrames);
+    if (queue.size() < first + frames.size())
+        queue.resize(first + frames.size(), lncomm::PcmFrame{});
+    for (std::size_t i = 0; i < frames.size(); ++i) {
+        for (std::size_t k = 0; k < lncomm::kFrameSamples; ++k)
+            addSample(queue[first + i][k], frames[i][k]);
+    }
+}
+
+// Limita a fila, diminuindo o volume aos poucos para não causar um estalo.
+void fadeOut(std::deque<lncomm::PcmFrame>& queue, int frameCount)
+{
+    if (queue.size() > std::size_t(frameCount))
+        queue.resize(std::size_t(frameCount));
+    const std::size_t total = queue.size() * lncomm::kFrameSamples;
+    for (std::size_t i = 0; i < total; ++i) {
+        qint16& sample = queue[i / lncomm::kFrameSamples][i % lncomm::kFrameSamples];
+        sample = qint16(std::lround(double(sample) * double(total - 1 - i) / double(total)));
+    }
+}
+
+// Curva quadrática: aproxima a percepção humana de volume.
+float volumeGain(int percent)
+{
+    const float linear = float(std::clamp(percent, 0, 100)) / 100.0f;
+    return linear * linear;
 }
 
 template <typename T>
@@ -36,8 +97,13 @@ void appendSample(QByteArray& bytes, T value, int channels)
 
 AudioEngine::AudioEngine(QObject* parent)
     : QObject(parent)
+    , endingTimer_(this)
     , outputTimer_(this)
 {
+    endingTimer_.setTimerType(Qt::PreciseTimer);
+    endingTimer_.setInterval(kFrameMs);
+    connect(&endingTimer_, &QTimer::timeout, this, &AudioEngine::sendEndingFrame);
+
     outputTimer_.setTimerType(Qt::PreciseTimer);
     outputTimer_.setInterval(kFeedIntervalMs);
     connect(&outputTimer_, &QTimer::timeout, this, &AudioEngine::feedOutput);
@@ -53,7 +119,8 @@ bool AudioEngine::startCapture()
     if (source_)
         return true;
 
-    const QAudioDevice device = QMediaDevices::defaultAudioInput();
+    const QAudioDevice device = findDevice(QMediaDevices::audioInputs(), inputDeviceId_,
+                                           QMediaDevices::defaultAudioInput());
     if (device.isNull()) {
         emit errorOccurred(tr("Nenhum microfone encontrado."));
         return false;
@@ -89,7 +156,15 @@ bool AudioEngine::startCapture()
         },
         Qt::QueuedConnection);
 
+    // Se o fim da transmissão anterior ainda estava sendo enviado, ele continua
+    // por baixo do som de início, agora no ritmo do microfone.
+    endingTimer_.stop();
+    mixSound(outgoingSounds_, soundFrames(Sound::TransmitStart), 0);
+    leadFrames_ = kLocalStartFrames + kGuardFrames;
+
     mixer_.clear();
+    playSound(Sound::TransmitStart);
+    fadeOut(localSounds_, kLocalStartFrames);
     return true;
 }
 
@@ -104,10 +179,41 @@ void AudioEngine::stopCapture()
     source_->stop();
     source_.reset();
 
-    // O último quadro é sempre enviado, completado com silêncio, para que os
-    // ouvintes saibam que a transmissão acabou.
-    emitFrame(captureSamples_.size(), true);
+    // Envia o resto da voz, completado com silêncio.
+    if (leadFrames_ == 0 && !captureSamples_.empty())
+        emitFrame(captureSamples_.size());
     captureSamples_.clear();
+
+    // O som de fim é somado à ressonância do som de início, se ainda houver. Em
+    // um toque rápido no atalho, ele espera o momento em que a voz entraria, para
+    // que os dois sejam percebidos. Sem o microfone para dar o ritmo, um timer
+    // envia os quadros: todos de uma vez poderiam transbordar o buffer de quem
+    // ouve, que descartaria o fim da fala.
+    mixSound(outgoingSounds_, soundFrames(Sound::TransmitEnd), leadFrames_);
+    playSound(Sound::TransmitEnd, leadFrames_);
+    leadFrames_ = 0;
+    endingTimer_.start();
+}
+
+void AudioEngine::sendEndingFrame()
+{
+    const lncomm::PcmFrame frame = outgoingSounds_.front();
+    outgoingSounds_.pop_front();
+    // O último quadro avisa os ouvintes de que a transmissão acabou.
+    const bool last = outgoingSounds_.empty();
+    if (last)
+        endingTimer_.stop();
+    emit frameCaptured(frame, last);
+}
+
+void AudioEngine::flushEnding()
+{
+    if (!endingTimer_.isActive())
+        return;
+    // Sem o ritmo normal, nem tudo cabe no buffer de quem ouve.
+    fadeOut(outgoingSounds_, kMaxFlushFrames);
+    while (endingTimer_.isActive())
+        sendEndingFrame();
 }
 
 void AudioEngine::readCapture()
@@ -135,19 +241,39 @@ void AudioEngine::readCapture()
 
     captureResampler_->process(captureMono_.data(), captureMono_.size(), captureSamples_);
     while (captureSamples_.size() >= lncomm::kFrameSamples)
-        emitFrame(lncomm::kFrameSamples, false);
+        emitFrame(lncomm::kFrameSamples);
 }
 
-void AudioEngine::emitFrame(std::size_t sampleCount, bool last)
+void AudioEngine::emitFrame(std::size_t sampleCount)
 {
     lncomm::PcmFrame frame{};
-    for (std::size_t i = 0; i < sampleCount; ++i) {
-        const float sample = std::clamp(captureSamples_[i], -1.0f, 1.0f);
-        frame[i] = qint16(std::lround(sample * 32767.0f));
+    // Os sons ocupam os mesmos quadros do microfone em vez de serem enviados
+    // antes dele: quadros extras atrasariam a voz durante toda a transmissão.
+    if (!outgoingSounds_.empty()) {
+        frame = outgoingSounds_.front();
+        outgoingSounds_.pop_front();
+    }
+    if (leadFrames_ > 0) {
+        --leadFrames_;
+    } else {
+        for (std::size_t i = 0; i < sampleCount; ++i) {
+            const float sample = std::clamp(captureSamples_[i] * inputGain_, -1.0f, 1.0f);
+            addSample(frame[i], std::lround(sample * 32767.0f));
+        }
     }
     captureSamples_.erase(captureSamples_.begin(),
                           captureSamples_.begin() + std::ptrdiff_t(sampleCount));
-    emit frameCaptured(frame, last);
+    emit frameCaptured(frame, false);
+}
+
+void AudioEngine::setInputVolume(int percent)
+{
+    inputGain_ = volumeGain(percent);
+}
+
+void AudioEngine::setInputDevice(const QByteArray& id)
+{
+    inputDeviceId_ = id;
 }
 
 // ---------------------------------------------------------------------------
@@ -155,16 +281,21 @@ void AudioEngine::emitFrame(std::size_t sampleCount, bool last)
 
 void AudioEngine::startPlayback()
 {
-    if (outputTimer_.isActive())
+    if (playbackActive_)
         return;
+    playbackActive_ = true;
     outputErrorReported_ = false;
     mixer_.clear();
-    openOutput();
-    outputTimer_.start();
+    // A saída já pode estar aberta por causa do beep de volume.
+    if (!outputTimer_.isActive()) {
+        openOutput();
+        outputTimer_.start();
+    }
 }
 
 void AudioEngine::stopPlayback()
 {
+    playbackActive_ = false;
     outputTimer_.stop();
     closeOutput();
     mixer_.clear();
@@ -178,15 +309,27 @@ void AudioEngine::restartPlayback()
 
 void AudioEngine::setVolume(int percent)
 {
-    // Curva quadrática: aproxima a percepção humana de volume.
-    const float linear = float(std::clamp(percent, 0, 100)) / 100.0f;
-    gain_ = linear * linear;
+    gain_ = volumeGain(percent);
+}
+
+void AudioEngine::setOutputDevice(const QByteArray& id)
+{
+    if (id == outputDeviceId_)
+        return;
+    outputDeviceId_ = id;
+    outputErrorReported_ = false;
+    restartPlayback();
+}
+
+QAudioDevice AudioEngine::findOutputDevice(const QByteArray& id)
+{
+    return findDevice(QMediaDevices::audioOutputs(), id, QMediaDevices::defaultAudioOutput());
 }
 
 void AudioEngine::playFrame(quint16 speaker, quint32 sequence, bool last,
                             const lncomm::PcmFrame& frame)
 {
-    if (!source_ && outputTimer_.isActive())
+    if (!source_ && playbackActive_)
         mixer_.push(speaker, sequence, last, frame);
 }
 
@@ -195,12 +338,32 @@ void AudioEngine::clearPlayback()
     mixer_.clear();
 }
 
+void AudioEngine::previewVolume()
+{
+    if (source_)
+        return;
+    lastPreview_.start();
+    if (!outputTimer_.isActive()) {
+        openOutput();
+        outputTimer_.start();
+    }
+    fadeOut(localSounds_, kPreviewFadeFrames);
+    playSound(Sound::VolumePreview);
+}
+
+void AudioEngine::playSound(Sound sound, int delayFrames)
+{
+    // Sem saída, o som é descartado em vez de tocar atrasado quando ela voltar.
+    if (sink_)
+        mixSound(localSounds_, soundFrames(sound), delayFrames);
+}
+
 void AudioEngine::openOutput()
 {
     closeOutput();
     lastOpenAttempt_.start();
 
-    const QAudioDevice device = QMediaDevices::defaultAudioOutput();
+    const QAudioDevice device = findOutputDevice(outputDeviceId_);
     if (!device.isNull()) {
         outputFormat_ = chooseFormat(device);
         outputResampler_ =
@@ -230,10 +393,17 @@ void AudioEngine::closeOutput()
         sink_.reset();
     }
     outputBytes_.clear();
+    localSounds_.clear();
 }
 
 void AudioEngine::feedOutput()
 {
+    // Aberta só para o beep de volume: fecha depois de um tempo sem uso.
+    if (!playbackActive_ && lastPreview_.hasExpired(kPreviewHoldMs)) {
+        stopPlayback();
+        return;
+    }
+
     if (!sink_ || sink_->state() == QAudio::StoppedState) {
         if (lastOpenAttempt_.hasExpired(kReopenIntervalMs))
             openOutput();
@@ -259,7 +429,13 @@ void AudioEngine::feedOutput()
 
 void AudioEngine::renderBlock()
 {
-    const JitterMixer::Output block = mixer_.mix();
+    JitterMixer::Output block = mixer_.mix();
+    if (!localSounds_.empty()) {
+        const lncomm::PcmFrame& sound = localSounds_.front();
+        for (std::size_t i = 0; i < block.size(); ++i)
+            block[i] += float(sound[i]) / 32768.0f;
+        localSounds_.pop_front();
+    }
     outputMono_.clear();
     outputResampler_->process(block.data(), block.size(), outputMono_);
 

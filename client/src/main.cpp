@@ -1,5 +1,7 @@
+#include "audioengine.h"
 #include "engine.h"
 #include "mainwindow.h"
+#include "outputvolumemonitor.h"
 
 #include <QApplication>
 #include <QCryptographicHash>
@@ -69,7 +71,12 @@ int main(int argc, char* argv[])
 
     QObject::connect(&window, &MainWindow::connectRequested, engine, &Engine::connectToServer);
     QObject::connect(&window, &MainWindow::channelSelected, engine, &Engine::selectChannel);
+    QObject::connect(&window, &MainWindow::audioDevicesChanged, engine,
+                     &Engine::setAudioDevices);
+    QObject::connect(&window, &MainWindow::inputVolumeChanged, engine, &Engine::setInputVolume);
     QObject::connect(&window, &MainWindow::volumeChanged, engine, &Engine::setVolume);
+    QObject::connect(&window, &MainWindow::volumePreviewRequested, engine,
+                     &Engine::previewVolume);
     QObject::connect(&window, &MainWindow::hotkeysChanged, engine, &Engine::setHotkeys);
     QObject::connect(&window, &MainWindow::hotkeysEnabledChanged, engine,
                      &Engine::setHotkeysEnabled);
@@ -89,6 +96,22 @@ int main(int argc, char* argv[])
     QMediaDevices mediaDevices;
     QObject::connect(&mediaDevices, &QMediaDevices::audioOutputsChanged, engine,
                      &Engine::onOutputDevicesChanged);
+
+    // O beep também toca quando o volume muda no sistema, no dispositivo em uso.
+    OutputVolumeMonitor volumeMonitor;
+    QByteArray outputId;
+    const auto updateVolumeMonitor = [&] {
+        volumeMonitor.setDevice(AudioEngine::findOutputDevice(outputId).id());
+    };
+    QObject::connect(&window, &MainWindow::audioDevicesChanged, &volumeMonitor,
+                     [&](const QByteArray&, const QByteArray& id) {
+                         outputId = id;
+                         updateVolumeMonitor();
+                     });
+    QObject::connect(&mediaDevices, &QMediaDevices::audioOutputsChanged, &volumeMonitor,
+                     updateVolumeMonitor);
+    QObject::connect(&volumeMonitor, &OutputVolumeMonitor::volumeChanged, &window,
+                     &MainWindow::requestVolumePreview);
 
     engineThread.start(QThread::TimeCriticalPriority);
     window.applySavedSettings();

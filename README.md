@@ -263,10 +263,15 @@ channels = Geral, Operações
 
 ## Uso do cliente
 
-1. Em **Configurações…**, informe endereço, porta e chave de acesso.
-2. Escolha o canal e ajuste o volume. O último canal usado é lembrado.
-3. Mantenha o atalho de transmissão pressionado para falar (padrão:
-   `Ctrl + Shift + F9`) e solte para voltar à escuta.
+1. Em **Configurações…**, informe endereço, porta e chave de acesso. Se quiser,
+   escolha também os dispositivos de entrada (microfone) e de saída de áudio.
+2. Escolha o canal, que será lembrado, e ajuste os volumes. O de saída controla o
+   que você ouve: a cada ajuste, um beep toca no novo volume, mesmo sem conexão.
+   No Windows, o beep também toca quando o volume do dispositivo de saída em uso
+   é alterado no sistema, como pelas teclas de volume.
+   O de entrada controla o volume da sua voz para os outros.
+3. Mantenha o atalho de transmissão pressionado (padrão: `Ctrl + Shift + F9`),
+   fale **depois do som de início** e solte para voltar à escuta.
 4. Use o outro atalho para avançar pelos canais (padrão: `Ctrl + Shift + F10`).
 
 Para trocar um atalho, clique nele e pressione a nova combinação, de pelo menos
@@ -280,8 +285,35 @@ haveria como reabri-la.
 Detalhes de funcionamento:
 
 - O microfone só é aberto enquanto o atalho está pressionado, e o áudio recebido
-  fica mudo nesse período. Abrir o dispositivo pode levar alguns instantes:
-  espere o painel mostrar **TRANSMITINDO** antes de falar.
+  fica mudo nesse período. Abrir o dispositivo pode levar alguns instantes.
+- Cada transmissão tem um toque de sino ("tumm"), no estilo dos avisos de avião,
+  ao pressionar o atalho, e outro mais grave, ao soltá-lo. Eles são ouvidos por
+  quem transmite e pelos demais clientes do canal, cada um no seu volume. Quem
+  estiver transmitindo não ouve os sons dos outros. Os sons são gerados pelo
+  programa, sem gravações de terceiros.
+- A voz só é enviada cerca de 320 ms após o início da captura, sobre a ressonância
+  do som de início; o que for dito antes disso é descartado. Para quem transmite,
+  esse som é encurtado para 200 ms, para que o microfone não o capte.
+- O som de fim leva cerca de 600 ms para ser enviado. Nesse período, quem ouve
+  ainda vê a pessoa como falando. Sons próximos se misturam, sem se cortar. Ao
+  trocar de canal ou desconectar, os sons pendentes somem em até 160 ms; em um
+  toque rápido, o de fim pode não ser ouvido.
+- Os sons fazem parte do áudio transmitido: não exigem atualizar o servidor e
+  tocam também em clientes de versões anteriores. O ajuste do volume usa um beep
+  diferente, que toca só neste computador e não toca durante uma transmissão.
+- O beep de volume no sistema toca mesmo com a janela fechada na bandeja, e
+  também se outro programa mudar o volume do dispositivo. Ele não percebe botões
+  físicos que não alteram o volume no Windows, nem o volume por aplicativo do
+  misturador. Não está disponível no Linux.
+- O volume de entrada não altera os sons de início e de fim nem o volume do
+  microfone no sistema. Em 100% (padrão), a voz é enviada como foi captada; valores menores a reduzem, e
+  0% a silencia. Para aumentá-la além disso, use as configurações do sistema. A
+  mudança vale na hora, inclusive durante uma transmissão.
+- A troca do dispositivo de saída vale ao clicar em **OK**; a do microfone, na
+  próxima transmissão. Trocar só os dispositivos não interrompe a conexão.
+- Se o dispositivo escolhido for desconectado, o cliente usa o padrão do sistema,
+  mas mantém a escolha e volta a usá-lo quando ele for reconectado. Se o
+  microfone for desconectado durante a fala, a transmissão é encerrada.
 - O servidor repassa a voz aos demais clientes **do mesmo canal**. Se várias
   pessoas falarem ao mesmo tempo, as vozes são somadas.
 - Trocar de canal durante a fala encerra a transmissão.

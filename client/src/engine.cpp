@@ -37,14 +37,14 @@ void Engine::start()
 void Engine::shutdown()
 {
     hotkeys_->stop();
-    stopTransmission();
+    stopTransmissionNow();
     radio_->disconnectFromServer();
     audio_->stopPlayback();
 }
 
 void Engine::connectToServer(const QString& host, quint16 port, const QString& accessKey)
 {
-    stopTransmission();
+    stopTransmissionNow();
     radio_->connectToServer(host, port, accessKey);
 }
 
@@ -52,14 +52,30 @@ void Engine::selectChannel(quint16 channel)
 {
     // Encerra a fala no canal antigo; para falar no novo é preciso soltar e
     // pressionar o atalho de novo, o que evita transmitir no canal errado.
-    stopTransmission();
+    stopTransmissionNow();
     audio_->clearPlayback();
     radio_->selectChannel(channel);
+}
+
+void Engine::setAudioDevices(const QByteArray& inputId, const QByteArray& outputId)
+{
+    audio_->setInputDevice(inputId);
+    audio_->setOutputDevice(outputId);
+}
+
+void Engine::setInputVolume(int percent)
+{
+    audio_->setInputVolume(percent);
 }
 
 void Engine::setVolume(int percent)
 {
     audio_->setVolume(percent);
+}
+
+void Engine::previewVolume()
+{
+    audio_->previewVolume();
 }
 
 void Engine::setHotkeys(const HotkeyCombo& pushToTalk, const HotkeyCombo& nextChannel)
@@ -80,9 +96,13 @@ void Engine::onOutputDevicesChanged()
 void Engine::onStateChanged(RadioClient::State state, const QString& message)
 {
     if (state == RadioClient::State::Online) {
+        online_ = true;
         audio_->startPlayback();
-    } else {
-        stopTransmission();
+    } else if (online_) {
+        // Só ao perder a conexão: as mensagens das novas tentativas também
+        // passam por aqui e não devem cortar o beep de volume.
+        online_ = false;
+        stopTransmissionNow();
         audio_->stopPlayback();
     }
     emit stateChanged(state, message);
@@ -103,4 +123,11 @@ void Engine::stopTransmission()
     transmitting_ = false;
     audio_->stopCapture();
     emit transmittingChanged(false);
+}
+
+void Engine::stopTransmissionNow()
+{
+    stopTransmission();
+    // Mesmo com o atalho já solto, o som de fim pode ainda estar sendo enviado.
+    audio_->flushEnding();
 }

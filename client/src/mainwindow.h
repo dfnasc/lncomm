@@ -4,6 +4,7 @@
 #include "radioclient.h"
 
 #include <QSystemTrayIcon>
+#include <QTimer>
 #include <QWidget>
 
 class HotkeyEdit;
@@ -34,11 +35,16 @@ public slots:
     void onTransmittingChanged(bool transmitting);
     void onAudioError(const QString& message);
     void selectNextChannel();
+    // Pede o beep de volume, sem deixar que um interrompa o outro.
+    void requestVolumePreview();
 
 signals:
     void connectRequested(const QString& host, quint16 port, const QString& accessKey);
     void channelSelected(quint16 channel);
+    void audioDevicesChanged(const QByteArray& inputId, const QByteArray& outputId);
+    void inputVolumeChanged(int percent);
     void volumeChanged(int percent);
+    void volumePreviewRequested();
     void hotkeysChanged(const HotkeyCombo& pushToTalk, const HotkeyCombo& nextChannel);
     void hotkeysEnabledChanged(bool enabled);
 
@@ -62,6 +68,10 @@ private:
     QListWidget* participantsList_;
     QSlider* volumeSlider_;
     QLabel* volumeLabel_;
+    QTimer volumePreviewTimer_; // ativo por um intervalo após cada beep
+    bool volumePreviewPending_ = false;
+    QSlider* inputVolumeSlider_;
+    QLabel* inputVolumeLabel_;
     HotkeyEdit* pushToTalkEdit_;
     HotkeyEdit* nextChannelEdit_;
     QSystemTrayIcon* tray_;

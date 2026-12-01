@@ -23,7 +23,10 @@ public slots:
     void shutdown();
     void connectToServer(const QString& host, quint16 port, const QString& accessKey);
     void selectChannel(quint16 channel);
+    void setAudioDevices(const QByteArray& inputId, const QByteArray& outputId);
+    void setInputVolume(int percent);
     void setVolume(int percent);
+    void previewVolume();
     void setHotkeys(const HotkeyCombo& pushToTalk, const HotkeyCombo& nextChannel);
     void setHotkeysEnabled(bool enabled);
     void onOutputDevicesChanged();
@@ -41,9 +44,12 @@ private:
     void onStateChanged(RadioClient::State state, const QString& message);
     void startTransmission();
     void stopTransmission();
+    // Também envia na hora o som de fim, antes de mudar de canal ou de conexão.
+    void stopTransmissionNow();
 
     RadioClient* radio_;
     AudioEngine* audio_;
     GlobalHotkeys* hotkeys_;
+    bool online_ = false;
     bool transmitting_ = false;
 };
